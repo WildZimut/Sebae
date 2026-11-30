@@ -216,6 +216,7 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
       context: context,
       builder: (context) {
         return AlertDialog(
+          key: const Key('add_theme_dialog'),
           title: const Text('Ajouter un Thème'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -286,6 +287,7 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
       context: context,
       builder: (context) {
         return AlertDialog(
+          key: const Key('reorder_themes_dialog'),
           title: const Text('Réorganiser les Thèmes'),
           content: SizedBox(
             width: double.maxFinite,
@@ -342,6 +344,7 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
       context: context,
       builder: (context) {
         return AlertDialog(
+          key: Key('reorder_questions_dialog_${theme.id}'),
           title: Text('Réorganiser les Questions - ${theme.title}'),
           content: SizedBox(
             width: double.maxFinite,
@@ -447,6 +450,7 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
     return showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        key: Key('delete_theme_dialog_$themeId'),
         title: const Text('Supprimer le Thème'),
         content: const Text(
           'Êtes-vous sûr de vouloir supprimer ce thème et toutes ses questions ?',
@@ -483,6 +487,7 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
     return showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        key: Key('delete_question_dialog_$questionId'),
         title: const Text('Supprimer la Question'),
         content: const Text('Êtes-vous sûr de vouloir supprimer cette question ?'),
         actions: [
