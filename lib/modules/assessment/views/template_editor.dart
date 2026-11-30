@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import '../services/assessment_template_service.dart';
 import '../models/assessment_template.dart';
 import '../models/theme.dart' as assessment_theme;
+import '../models/question.dart';
+import '../models/question_type.dart';
 
 
 /// Éditeur de template d'assessment
@@ -306,11 +308,10 @@ class _TemplateEditorState extends State<TemplateEditor> {
         _showEditThemeDialog(theme);
         break;
       case 'questions':
-        // TODO: Ouvrir l'éditeur de questions pour ce thème
-        // Il faudra adapter AssessmentEditor pour accepter templateId
+        _showThemeQuestions(theme, service);
         break;
       case 'reorder':
-        // TODO: Implémenter la réorganisation des thèmes
+        _showReorderThemesDialog(service);
         break;
       case 'delete':
         _showDeleteThemeConfirmation(theme, service);
@@ -447,6 +448,320 @@ class _TemplateEditorState extends State<TemplateEditor> {
         );
       },
     );
+  }
+
+  /// Affiche la boîte de dialogue pour réorganiser les thèmes
+  Future<void> _showReorderThemesDialog(AssessmentTemplateService service) async {
+    final themes = service.getTemplate(widget.templateId)?.sortedThemes ?? [];
+    final reorderableList = List<assessment_theme.Theme>.from(themes);
+
+    return showDialog<void>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Réorganiser les Thèmes'),
+          content: SizedBox(
+            width: double.maxFinite,
+            height: 400,
+            child: ReorderableListView.builder(
+              itemCount: reorderableList.length,
+              itemBuilder: (context, index) {
+                final theme = reorderableList[index];
+                return ListTile(
+                  key: Key(theme.id),
+                  title: Text(theme.title),
+                  subtitle: Text(theme.description),
+                  trailing: const Icon(Icons.drag_handle),
+                );
+              },
+              onReorder: (oldIndex, newIndex) {
+                if (oldIndex < newIndex) {
+                  newIndex -= 1;
+                }
+                final item = reorderableList.removeAt(oldIndex);
+                reorderableList.insert(newIndex, item);
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Annuler'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final newOrder = reorderableList.map((t) => t.id).toList();
+                await service.reorderTemplateThemes(
+                  templateId: widget.templateId,
+                  newOrder: newOrder,
+                );
+                if (mounted) {
+                  Navigator.pop(context);
+                }
+              },
+              child: const Text('Enregistrer'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Affiche les questions d'un thème
+  Future<void> _showThemeQuestions(
+    assessment_theme.Theme theme,
+    AssessmentTemplateService service
+  ) async {
+    // Naviguer vers l'éditeur d'assessment avec le template et le thème sélectionnés
+    // TODO: Créer une vue dédiée ou adapter AssessmentEditor
+    // Pour l'instant, affichons les questions dans une boîte de dialogue
+    
+    return showDialog<void>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text('Questions - ${theme.title}'),
+          content: SizedBox(
+            width: double.maxFinite,
+            height: 400,
+            child: theme.questions.isEmpty
+                ? const Center(child: Text('Aucune question'))
+                : ListView.builder(
+                    itemCount: theme.questions.length,
+                    itemBuilder: (context, index) {
+                      final question = theme.questions[index];
+                      return ListTile(
+                        key: Key(question.id),
+                        title: Text(question.text),
+                        subtitle: Text(question.type.toJson()),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.edit, size: 18),
+                              onPressed: () => _showEditQuestionDialog(question, theme, service),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete, size: 18, color: Colors.red),
+                              onPressed: () => _showDeleteQuestionConfirmation(question, theme, service),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Fermer'),
+            ),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.add),
+              label: const Text('Ajouter'),
+              onPressed: () => _showCreateQuestionDialog(theme, service),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Affiche le dialogue de création de question
+  Future<void> _showCreateQuestionDialog(
+    assessment_theme.Theme theme,
+    AssessmentTemplateService service
+  ) async {
+    Navigator.of(context).pop(); // Fermer le dialogue de visualisation
+    
+    // Ouvrir l'éditeur de question
+    // Pour l'instant, utilisons AssessmentEditor si disponible
+    // Sinon, créer un dialogue simple
+    
+    final textController = TextEditingController();
+    final typeController = TextEditingController();
+    
+    return showDialog<void>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text('Ajouter une question à ${theme.title}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: textController,
+                  decoration: const InputDecoration(
+                    labelText: 'Texte de la question',
+                    hintText: 'Ex: Quelle est votre question ?',
+                  ),
+                  autofocus: true,
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: typeController,
+                  decoration: const InputDecoration(
+                    labelText: 'Type de question',
+                    hintText: 'Ex: text, checkbox, select, etc.',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Annuler'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                if (textController.text.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Le texte est obligatoire')),
+                  );
+                  return;
+                }
+                
+                // Convertir le texte en QuestionType
+                final type = typeController.text.isNotEmpty
+                    ? QuestionTypeExtension.fromJson(typeController.text)
+                    : QuestionType.text;
+                
+                await service.addQuestion(
+                  templateId: widget.templateId,
+                  themeId: theme.id,
+                  text: textController.text,
+                  type: type,
+                );
+                if (mounted) {
+                  Navigator.pop(context);
+                }
+              },
+              child: const Text('Ajouter'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Affiche le dialogue de modification de question
+  Future<void> _showEditQuestionDialog(
+    Question question,
+    assessment_theme.Theme theme,
+    AssessmentTemplateService service
+  ) async {
+    Navigator.of(context).pop(); // Fermer le dialogue de visualisation
+    
+    final textController = TextEditingController(text: question.text);
+    final typeController = TextEditingController(text: question.type.toJson());
+    
+    return showDialog<void>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Modifier la question'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: textController,
+                  decoration: const InputDecoration(
+                    labelText: 'Texte de la question',
+                  ),
+                  autofocus: true,
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: typeController,
+                  decoration: const InputDecoration(
+                    labelText: 'Type de question',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Annuler'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                // Convertir le texte en QuestionType
+                final type = typeController.text.isNotEmpty
+                    ? QuestionTypeExtension.fromJson(typeController.text)
+                    : question.type;
+                
+                await service.updateQuestion(
+                  templateId: widget.templateId,
+                  questionId: question.id,
+                  text: textController.text,
+                  type: type,
+                );
+                if (mounted) {
+                  Navigator.pop(context);
+                }
+              },
+              child: const Text('Sauvegarder'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Affiche la confirmation de suppression de question
+  Future<void> _showDeleteQuestionConfirmation(
+    Question question,
+    assessment_theme.Theme theme,
+    AssessmentTemplateService service
+  ) async {
+    Navigator.of(context).pop(); // Fermer le dialogue de visualisation
+    
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Supprimer la question'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Vous êtes sur le point de supprimer la question:'),
+            const SizedBox(height: 8),
+            Text(
+              question.text,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    ).then((confirmed) async {
+      if (confirmed == true) {
+        await service.deleteQuestion(
+          templateId: widget.templateId,
+          questionId: question.id,
+        );
+        // Recharger le template pour mettre à jour l'interface
+        if (mounted) {
+          setState(() => _isLoading = true);
+          await _loadTemplate();
+        }
+      }
+    });
   }
 
   /// Affiche la confirmation de suppression de thème
