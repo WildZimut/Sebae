@@ -168,6 +168,7 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
                   final index = entry.key;
                   final controller = entry.value;
                   return Padding(
+                    key: Key('option_$index'),
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Row(
                       children: [
@@ -272,6 +273,7 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
                   children: _scaleValues.map((value) {
                     final controller = _labelControllers[value]!;
                     return SizedBox(
+                      key: Key('scale_label_$value'),
                       width: 120,
                       child: TextFormField(
                         controller: controller,

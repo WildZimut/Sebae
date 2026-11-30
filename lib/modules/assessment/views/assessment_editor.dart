@@ -51,6 +51,7 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
           }
 
           return Row(
+            key: const Key('assessment_editor_main_row'),
             children: [
               // Liste des thèmes (sidebar)
               SizedBox(
@@ -63,6 +64,7 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
                       final isSelected = _selectedThemeId == theme.id;
 
                       return ListTile(
+                        key: Key('theme_${theme.id}'),
                         selected: isSelected,
                         selectedTileColor: Theme.of(context).primaryColor.withOpacity(0.1),
                         title: Text(theme.title),
@@ -119,6 +121,7 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
       children: [
         // En-tête du thème
         Card(
+          key: Key('theme_header_card_${theme.id}'),
           child: Padding(
             padding: const EdgeInsets.all(16.0),
             child: Column(
@@ -164,6 +167,7 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
               final question = theme.questions[index];
               
               return Card(
+                key: Key('question_${question.id}'),
                 margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
                 child: ListTile(
                   title: Text(question.text),
@@ -391,6 +395,7 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
     return showDialog<void>(
       context: context,
       builder: (context) => QuestionEditorDialog(
+        key: Key('add_question_theme_$themeId'),
         themeId: themeId,
         onSaved: () {
           if (mounted) {
@@ -406,6 +411,7 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
     return showDialog<void>(
       context: context,
       builder: (context) => ThemeEditorDialog(
+        key: Key('edit_theme_${theme.id}'),
         theme: theme,
         onSaved: () {
           if (mounted) {
@@ -421,6 +427,7 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
     return showDialog<void>(
       context: context,
       builder: (context) => QuestionEditorDialog(
+        key: Key('edit_question_${question.id}'),
         question: question,
         onSaved: () {
           if (mounted) {
