@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'services/assessment_structure_service.dart';
+import 'services/assessment_template_service.dart';
 import 'services/user_assessment_service.dart';
 import 'views/assessment_home.dart';
 import 'views/assessment_editor.dart';
 import 'views/assessment_form.dart';
+
 
 /// Module Assessment pour l'application
 /// 
@@ -37,15 +39,23 @@ class AssessmentModule {
   /// Chemin du formulaire d'assessment
   static const String formRoute = '/assessment/form';
 
-  /// Créer une instance du service de structure
+  /// Créer une instance du service de structure (pour compatibilité ascendante)
   static AssessmentStructureService createStructureService() {
     return AssessmentStructureService();
   }
+  
+  /// Créer une instance du service de templates
+  static AssessmentTemplateService createTemplateService() {
+    return AssessmentTemplateService();
+  }
 
   /// Créer une instance du service des réponses
-  static UserAssessmentService createAssessmentService(AssessmentStructureService structureService) {
+  static UserAssessmentService createAssessmentService(AssessmentStructureService structureService, AssessmentTemplateService? templateService) {
     final service = UserAssessmentService();
     service.setStructureService(structureService);
+    if (templateService != null) {
+      service.setTemplateService(templateService);
+    }
     return service;
   }
 
@@ -53,8 +63,10 @@ class AssessmentModule {
   @Deprecated('Utiliser MultiProvider dans votre application')
   static Future<void> init() async {
     final structureService = createStructureService();
-    final assessmentService = createAssessmentService(structureService);
+    final templateService = createTemplateService();
+    final assessmentService = createAssessmentService(structureService, templateService);
     await structureService.init();
+    await templateService.init();
     await assessmentService.init();
   }
 

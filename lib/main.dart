@@ -3,6 +3,7 @@ import 'package:window_manager/window_manager.dart';
 import 'app.dart';
 import 'core/storage/hive_service.dart';
 import 'modules/assessment/assessment_module.dart';
+import 'modules/project/project_module.dart';
 import 'modules/ssdm/services/ssdm_service.dart';
 import 'modules/technical_products/services/technical_product_service.dart';
 import 'modules/wuect/services/wuect_legacy_migration.dart';
@@ -36,9 +37,18 @@ Future<void> main() async {
   // vues du module disposent des données dès leur ouverture.
   final assessmentStructureService =
       AssessmentModule.createStructureService();
+  final assessmentTemplateService = AssessmentModule.createTemplateService();
   await assessmentStructureService.init();
-  final assessmentUserService =
-      AssessmentModule.createAssessmentService(assessmentStructureService);
+  await assessmentTemplateService.init();
+  final assessmentUserService = AssessmentModule.createAssessmentService(
+    assessmentStructureService,
+    assessmentTemplateService,
+  );
+
+  // Services du module Gestion de Projet
+  // Initialisés avant runApp pour que les vues disposent des données dès leur ouverture.
+  final projectService = ProjectModule.createProjectService();
+  await projectService.init();
 
   runApp(
     MultiProvider(
@@ -46,7 +56,9 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => SsdmService()),
         ChangeNotifierProvider(create: (_) => TechnicalProductService()),
         ChangeNotifierProvider.value(value: assessmentStructureService),
+        ChangeNotifierProvider.value(value: assessmentTemplateService),
         ChangeNotifierProvider.value(value: assessmentUserService),
+        ChangeNotifierProvider.value(value: projectService),
       ],
       child: const SebaeApp(),
     ),

@@ -191,6 +191,9 @@ class UserAssessment extends Equatable {
   /// ID de l'assessment
   final String assessmentId;
   
+  /// ID du template utilisé pour cet assessment
+  final String templateId;
+  
   /// Nom de l'IV (Interview Visuelle)
   String ivName;
   
@@ -209,6 +212,7 @@ class UserAssessment extends Equatable {
   UserAssessment({
     String? assessmentId,
     required this.userId,
+    required this.templateId,
     String? ivName,
     DateTime? assessmentDate,
     this.status = AssessmentStatus.in_progress,
@@ -222,6 +226,7 @@ class UserAssessment extends Equatable {
   List<Object?> get props => [
     userId,
     assessmentId,
+    templateId,
     ivName,
     assessmentDate,
     status,
@@ -248,6 +253,7 @@ class UserAssessment extends Equatable {
     return UserAssessment(
       assessmentId: json['assessmentId'] as String?,
       userId: json['userId'] as String,
+      templateId: json['templateId'] as String? ?? '',
       ivName: json['ivName'] as String? ?? '',
       assessmentDate: json['assessmentDate'] != null 
           ? DateTime.parse(json['assessmentDate'] as String) 
@@ -264,6 +270,7 @@ class UserAssessment extends Equatable {
     return {
       'userId': userId,
       'assessmentId': assessmentId,
+      'templateId': templateId,
       'ivName': ivName,
       'assessmentDate': assessmentDate.toIso8601String(),
       'status': status.toJson(),
@@ -275,6 +282,7 @@ class UserAssessment extends Equatable {
   UserAssessment copyWith({
     String? userId,
     String? assessmentId,
+    String? templateId,
     String? ivName,
     DateTime? assessmentDate,
     AssessmentStatus? status,
@@ -284,6 +292,7 @@ class UserAssessment extends Equatable {
     return UserAssessment(
       assessmentId: assessmentId ?? this.assessmentId,
       userId: userId ?? this.userId,
+      templateId: templateId ?? this.templateId,
       ivName: ivName ?? this.ivName,
       assessmentDate: assessmentDate ?? this.assessmentDate,
       status: status ?? this.status,
@@ -390,6 +399,11 @@ class UserAssessment extends Equatable {
   UserAssessment setAssessmentDate(DateTime date) {
     return copyWith(assessmentDate: date);
   }
+  
+  /// Mettre à jour le template utilisé
+  UserAssessment setTemplateId(String templateId) {
+    return copyWith(templateId: templateId);
+  }
 
   /// Obtenir le nombre total de réponses
   int get totalResponseCount {
@@ -407,5 +421,5 @@ class UserAssessment extends Equatable {
   }
 
   @override
-  String toString() => 'UserAssessment($userId, $assessmentId, $ivName, $assessmentDate, $status)';
+  String toString() => 'UserAssessment($userId, $assessmentId, template:$templateId, $ivName, $assessmentDate, $status)';
 }

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:sebae/modules/assessment/assessment_module.dart';
 import 'package:sebae/modules/assessment/services/assessment_structure_service.dart';
+import 'package:sebae/modules/assessment/services/assessment_template_service.dart';
 import 'package:sebae/modules/assessment/services/user_assessment_service.dart';
 import 'package:sebae/modules/assessment/views/assessment_editor.dart';
 import 'package:sebae/modules/assessment/views/assessment_home.dart';
@@ -19,15 +20,22 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final structureService = AssessmentModule.createStructureService();
+    final templateService = AssessmentModule.createTemplateService();
     await structureService.init();
-    final userService =
-        AssessmentModule.createAssessmentService(structureService);
+    await templateService.init();
+    final userService = AssessmentModule.createAssessmentService(
+      structureService,
+      templateService,
+    );
 
     await tester.pumpWidget(
       MultiProvider(
         providers: [
           ChangeNotifierProvider<AssessmentStructureService>.value(
             value: structureService,
+          ),
+          ChangeNotifierProvider<AssessmentTemplateService>.value(
+            value: templateService,
           ),
           ChangeNotifierProvider<UserAssessmentService>.value(
             value: userService,

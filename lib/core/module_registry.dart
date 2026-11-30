@@ -5,6 +5,7 @@ import '../modules/technical_products/technical_products_module.dart';
 import '../modules/wuect/wuect_module.dart';
 import '../modules/assessment/sebae_module.dart';
 import '../modules/one2one/one2one_module.dart';
+import '../modules/project/project_sebae_module.dart';
 import 'module.dart';
 
 /// Registre des modules de la plateforme Sebae.
@@ -17,17 +18,12 @@ abstract final class ModuleRegistry {
         technicalProductsModule,
         one2OneModule,
         assessmentModule,
+        projectModule,
         const SebaeModule(
           id: 'maintenance',
           name: 'Contrat Maintenance',
           description: 'Gestion des contrats de maintenance - à venir.',
           icon: Icons.build_outlined,
-        ),
-        const SebaeModule(
-          id: 'projects',
-          name: 'Gestion de Projets',
-          description: 'Pilotage de projets - priorité 2.',
-          icon: Icons.folder_outlined,
         ),
       ];
 }

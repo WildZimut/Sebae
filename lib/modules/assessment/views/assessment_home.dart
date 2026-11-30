@@ -4,8 +4,11 @@ import 'package:provider/provider.dart';
 import '../assessment_module.dart';
 import '../services/assessment_structure_service.dart';
 import '../services/user_assessment_service.dart';
+import '../services/assessment_template_service.dart';
 import 'assessment_editor.dart';
 import 'assessment_form.dart';
+import 'template_manager.dart';
+
 
 /// Page principale du module Assessment
 class AssessmentHome extends StatefulWidget {
@@ -28,11 +31,12 @@ class _AssessmentHomeState extends State<AssessmentHome> {
           ],
         ),
       ),
-      body: Consumer2<
+      body: Consumer3<
         AssessmentStructureService,
-        UserAssessmentService
+        UserAssessmentService,
+        AssessmentTemplateService
       >(
-        builder: (context, structureService, assessmentService, child) {
+        builder: (context, structureService, assessmentService, templateService, child) {
           if (structureService.isLoading) {
             return const Center(
               child: CircularProgressIndicator(),
@@ -74,7 +78,7 @@ class _AssessmentHomeState extends State<AssessmentHome> {
 
                 // Statistiques
                 if (structureService.isLoaded) ...[
-                  _buildStatsCard(context, structureService),
+                  _buildStatsCard(context, structureService, templateService),
                   const SizedBox(height: 24),
                 ],
 
@@ -109,6 +113,28 @@ class _AssessmentHomeState extends State<AssessmentHome> {
                 ),
                 const SizedBox(height: 12),
 
+                // Bouton: Créer un nouvel assessment avec sélection de modèle
+                OutlinedButton.icon(
+                  onPressed: () => _showCreateAssessmentDialog(context, assessmentService, templateService),
+                  icon: const Icon(Icons.add_circle_outline),
+                  label: const Text('Créer avec Modèle'),
+                ),
+                const SizedBox(height: 12),
+                
+                // Bouton: Gérer les modèles
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const TemplateManager(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.assessment),
+                  label: const Text('Gérer les Modèles'),
+                ),
+                const SizedBox(height: 12),
+                
                 // Bouton: Gérer la structure (admin)
                 OutlinedButton.icon(
                   onPressed: () {
@@ -148,9 +174,33 @@ class _AssessmentHomeState extends State<AssessmentHome> {
   /// Construit la carte des statistiques
   Widget _buildStatsCard(
     BuildContext context,
-    AssessmentStructureService structureService
+    AssessmentStructureService structureService,
+    AssessmentTemplateService templateService
   ) {
-    final structure = structureService.getStructure();
+    // Si templateService est disponible et chargé, utiliser ses stats
+    // Sinon, utiliser l'ancien structureService pour la compatibilité
+    final structure = structureService.isLoaded 
+        ? structureService.getStructure() 
+        : null;
+    
+    final templateCount = templateService.templates.length;
+    final totalThemes = templateService.templates.fold(
+      0,
+      (sum, t) => sum + t.themeCount
+    );
+    final totalQuestions = templateService.templates.fold(
+      0,
+      (sum, t) => sum + t.totalQuestionCount
+    );
+    
+    // Utiliser les stats du template par défaut si disponible
+    final defaultTemplate = templateService.defaultTemplate;
+    final displayThemeCount = defaultTemplate != null 
+        ? defaultTemplate.themeCount 
+        : (structure?.themeCount ?? totalThemes);
+    final displayQuestionCount = defaultTemplate != null 
+        ? defaultTemplate.totalQuestionCount 
+        : (structure?.totalQuestionCount ?? totalQuestions);
     
     return Card(
       child: Padding(
@@ -158,9 +208,26 @@ class _AssessmentHomeState extends State<AssessmentHome> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Statistiques',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Statistiques',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                if (templateCount > 0) ...[
+                  FilterChip(
+                    label: Text('$templateCount modèles'),
+                    onSelected: (value) {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const TemplateManager(),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ],
             ),
             const SizedBox(height: 12),
             Row(
@@ -169,19 +236,19 @@ class _AssessmentHomeState extends State<AssessmentHome> {
                 _buildStatItem(
                   context,
                   'Thèmes',
-                  '${structure.themeCount}',
+                  '$displayThemeCount',
                   Icons.category,
                 ),
                 _buildStatItem(
                   context,
                   'Questions',
-                  '${structure.totalQuestionCount}',
+                  '$displayQuestionCount',
                   Icons.question_answer,
                 ),
                 _buildStatItem(
                   context,
                   'Types',
-                  '${structure.responseTypes.length}',
+                  '${structure?.responseTypes.length ?? 0}',
                   Icons.list,
                 ),
               ],
@@ -314,5 +381,98 @@ class _AssessmentHomeState extends State<AssessmentHome> {
         );
       },
     );
+  }
+  
+  /// Affiche le dialogue de création d'assessment avec sélection de modèle
+  Future<void> _showCreateAssessmentDialog(
+    BuildContext context,
+    UserAssessmentService assessmentService,
+    AssessmentTemplateService templateService,
+  ) async {
+    final templates = templateService.getAllTemplates();
+    String? selectedTemplateId = templateService.defaultTemplateId;
+    
+    return showDialog<void>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Créer un nouvel Assessment'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Sélectionnez un modèle:', style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 16),
+                if (templates.isEmpty) ...[
+                  const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(16.0),
+                      child: Text(
+                        'Aucun modèle disponible. Veuillez créer un modèle d\'abord.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+                ] else ...[
+                  SizedBox(
+                    height: 300,
+                    width: double.maxFinite,
+                    child: ListView.builder(
+                      itemCount: templates.length,
+                      itemBuilder: (context, index) {
+                        final template = templates[index];
+                        final isDefault = templateService.defaultTemplateId == template.id;
+                        final isSelected = selectedTemplateId == template.id;
+                        
+                        return ListTile(
+                          leading: isDefault 
+                              ? const Icon(Icons.star, color: Colors.amber) 
+                              : const Icon(Icons.assessment_outlined),
+                          title: Text(template.name),
+                          subtitle: Text('${template.themeCount} thèmes • ${template.totalQuestionCount} questions'),
+                          selected: isSelected,
+                          selectedTileColor: Theme.of(context).primaryColor.withOpacity(0.1),
+                          onTap: () {
+                            selectedTemplateId = template.id;
+                            Navigator.pop(context);
+                            _showCreateAssessmentDialog(context, assessmentService, templateService);
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Annuler'),
+            ),
+          ],
+        );
+      },
+    ).then((_) {
+      // Si un template a été sélectionné, créer l'assessment
+      if (selectedTemplateId != null && selectedTemplateId!.isNotEmpty) {
+        // Générer un userId unique pour cet assessment
+        final userId = 'user_${DateTime.now().millisecondsSinceEpoch}';
+        
+        // Créer l'assessment avec le template sélectionné
+        assessmentService.createAssessment(
+          userId: userId,
+          templateId: selectedTemplateId!,
+        );
+        
+        // Naviguer vers le formulaire d'assessment
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => AssessmentForm(userId: userId),
+          ),
+        );
+      }
+    });
   }
 }

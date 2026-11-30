@@ -5,12 +5,17 @@ import 'package:provider/provider.dart';
 import '../../../shared/models/iv.dart';
 import '../../../core/storage/box_names.dart';
 import '../services/assessment_structure_service.dart';
+import '../services/assessment_template_service.dart';
 import '../services/user_assessment_service.dart';
+import '../models/assessment_structure.dart';
+import '../models/user_assessment.dart';
 import '../models/theme.dart' as assessment_theme;
 import '../models/question.dart';
 import '../models/question_type.dart';
 import '../models/answer.dart';
 import '../widgets/question_widget.dart';
+
+
 
 /// Formulaire pour compléter un assessment
 class AssessmentForm extends StatefulWidget {
@@ -40,6 +45,10 @@ class _AssessmentFormState extends State<AssessmentForm> {
   // Services (stocker pour éviter les context.read dans les callbacks)
   late AssessmentStructureService _structureService;
   late UserAssessmentService _assessmentService;
+  AssessmentTemplateService? _templateService;
+  
+  // Structure à utiliser pour cet assessment (basée sur le template)
+  AssessmentStructure? _assessmentStructure;
   
   // Pour les réponses temporaires (non encore sauvegardées)
   final Map<String, Answer> _tempAnswers = {};
@@ -54,9 +63,13 @@ class _AssessmentFormState extends State<AssessmentForm> {
     try {
       _structureService = Provider.of<AssessmentStructureService>(context, listen: false);
       _assessmentService = Provider.of<UserAssessmentService>(context, listen: false);
+      _templateService = Provider.of<AssessmentTemplateService?>(context, listen: false);
       
-      final userService = _assessmentService;
-      final structureService = _structureService;
+      // Initialiser les services
+      await _structureService.init();
+      if (_templateService != null) {
+        await _templateService!.init();
+      }
       
       // Si aucun userId n'est fourni, en générer un
       _currentUserId = widget.userId ?? 'user_${DateTime.now().millisecondsSinceEpoch}';
@@ -64,7 +77,7 @@ class _AssessmentFormState extends State<AssessmentForm> {
       // Créer ou charger l'assessment
       if (widget.assessmentId != null) {
         // Charger l'assessment existant
-        final assessment = await userService.loadAssessment(
+        final assessment = await _assessmentService.loadAssessment(
           userId: _currentUserId!,
           assessmentId: widget.assessmentId!,
         );
@@ -72,12 +85,18 @@ class _AssessmentFormState extends State<AssessmentForm> {
           _currentAssessmentId = assessment.assessmentId;
           _ivName = assessment.ivName;
           _assessmentDate = assessment.assessmentDate;
-          // Charger les réponses existantes
-          for (final themeResponse in assessment.themeResponses) {
-            for (final questionResponse in themeResponse.responses) {
-              final question = structureService.getQuestion(questionResponse.questionId);
-              if (question != null) {
-                _tempAnswers[questionResponse.questionId] = questionResponse.answer;
+          
+          // Obtenir la structure via le templateId de l'assessment
+          _assessmentStructure = _getStructureForAssessment(assessment);
+          
+          if (_assessmentStructure != null) {
+            // Charger les réponses existantes
+            for (final themeResponse in assessment.themeResponses) {
+              for (final questionResponse in themeResponse.responses) {
+                final question = _assessmentStructure!.getQuestion(questionResponse.questionId);
+                if (question != null) {
+                  _tempAnswers[questionResponse.questionId] = questionResponse.answer;
+                }
               }
             }
           }
@@ -85,21 +104,37 @@ class _AssessmentFormState extends State<AssessmentForm> {
       }
       
       if (_currentAssessmentId == null) {
-        // Créer un nouvel assessment
-        final assessment = await userService.createAssessment(
+        // Créer un nouvel assessment avec le template par défaut
+        String templateId = '';
+        if (_templateService != null && _templateService!.defaultTemplateId != null) {
+          templateId = _templateService!.defaultTemplateId!;
+        }
+        
+        final assessment = await _assessmentService.createAssessment(
           userId: _currentUserId!,
+          templateId: templateId,
           ivName: _ivName,
           assessmentDate: _assessmentDate,
         );
         _currentAssessmentId = assessment.assessmentId;
+        
+        // Obtenir la structure du template utilisé
+        _assessmentStructure = _getStructureForAssessment(assessment);
+      }
+      
+      // Si on n'a toujours pas de structure, utiliser l'ancienne méthode
+      if (_assessmentStructure == null) {
+        _assessmentStructure = _structureService.getStructure();
       }
       
       // Initialiser le thème courant
-      final themes = structureService.getAllThemes();
-      if (themes.isNotEmpty) {
-        setState(() {
-          _currentThemeId = themes.first.id;
-        });
+      if (_assessmentStructure != null) {
+        final themes = _assessmentStructure!.sortedThemes;
+        if (themes.isNotEmpty) {
+          setState(() {
+            _currentThemeId = themes.first.id;
+          });
+        }
       }
       
       // Charger la liste des IV depuis Hive
@@ -126,19 +161,29 @@ class _AssessmentFormState extends State<AssessmentForm> {
       }
     }
   }
+  
+  /// Obtient la structure pour un assessment donné (via son templateId)
+  AssessmentStructure? _getStructureForAssessment(UserAssessment assessment) {
+    if (_templateService != null && assessment.templateId.isNotEmpty) {
+      final template = _templateService!.getTemplate(assessment.templateId);
+      return template?.structure;
+    }
+    return _structureService.getStructure();
+  }
+
 
   @override
   Widget build(BuildContext context) {
-    final structureService = Provider.of<AssessmentStructureService>(context);
     final assessmentService = Provider.of<UserAssessmentService>(context);
     
-    if (structureService.isLoading) {
+    // Vérifier si on a une structure chargée
+    if (_assessmentStructure == null) {
       return const Scaffold(
         body: Center(child: CircularProgressIndicator()),
       );
     }
 
-    final themes = structureService.getAllThemes();
+    final themes = _assessmentStructure!.sortedThemes;
     
     if (themes.isEmpty) {
       return Scaffold(
@@ -150,7 +195,7 @@ class _AssessmentFormState extends State<AssessmentForm> {
     }
 
     // Trouver le thème courant
-    final currentTheme = structureService.getTheme(_currentThemeId ?? themes.first.id);
+    final currentTheme = _assessmentStructure!.getTheme(_currentThemeId ?? themes.first.id);
         
     return Scaffold(
       appBar: AppBar(
@@ -339,7 +384,7 @@ class _AssessmentFormState extends State<AssessmentForm> {
   /// Construit la navigation entre les thèmes
   Widget _buildThemeNavigation(List<assessment_theme.Theme> themes, assessment_theme.Theme? currentTheme) {
     return SizedBox(
-      height: 60,
+      height: 72,  // Augmenté de 60 à 72px pour éviter l'overflow
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         itemCount: themes.length,
@@ -369,17 +414,18 @@ class _AssessmentFormState extends State<AssessmentForm> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
+                    // Limiter à 1 ligne au lieu de 2 pour éviter l'overflow
                     SizedBox(
                       width: double.infinity,
                       child: Text(
                         theme.title,
                         style: TextStyle(
                           color: isCurrent ? Colors.white : Colors.black,
-                          fontSize: 11,
+                          fontSize: 10,  // Réduit de 11 à 10
                           fontWeight: FontWeight.bold,
                         ),
                         textAlign: TextAlign.center,
-                        maxLines: 2,
+                        maxLines: 1,  // Changé de 2 à 1
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -509,7 +555,12 @@ class _AssessmentFormState extends State<AssessmentForm> {
     while (true) {
       await Future.delayed(const Duration(seconds: 1));
       
-      final themes = _structureService.getAllThemes();
+      if (_assessmentStructure == null) {
+        yield 0.0;
+        continue;
+      }
+      
+      final themes = _assessmentStructure!.sortedThemes;
       int totalQuestions = 0;
       int answeredCount = 0;
       
@@ -567,9 +618,9 @@ class _AssessmentFormState extends State<AssessmentForm> {
 
   /// Sauvegarder une réponse
   Future<void> _saveResponse(Question question, Answer answer) async {
-    if (_currentUserId == null || _currentAssessmentId == null) return;
+    if (_currentUserId == null || _currentAssessmentId == null || _assessmentStructure == null) return;
     
-    final theme = _structureService.getThemeByQuestion(question.id);
+    final theme = _assessmentStructure!.getThemeByQuestion(question.id);
     
     if (theme == null) return;
     
@@ -590,19 +641,21 @@ class _AssessmentFormState extends State<AssessmentForm> {
     await _saveAssessmentMetadata();
     
     // Sauvegarder toutes les réponses
-    for (final entry in _tempAnswers.entries) {
-      final questionId = entry.key;
-      final answer = entry.value;
-      
-      final theme = _structureService.getThemeByQuestion(questionId);
-      if (theme != null) {
-        await _assessmentService.saveQuestionResponse(
-          userId: _currentUserId!,
-          assessmentId: _currentAssessmentId!,
-          themeId: theme.id,
-          questionId: questionId,
-          answer: answer,
-        );
+    if (_assessmentStructure != null) {
+      for (final entry in _tempAnswers.entries) {
+        final questionId = entry.key;
+        final answer = entry.value;
+        
+        final theme = _assessmentStructure!.getThemeByQuestion(questionId);
+        if (theme != null) {
+          await _assessmentService.saveQuestionResponse(
+            userId: _currentUserId!,
+            assessmentId: _currentAssessmentId!,
+            themeId: theme.id,
+            questionId: questionId,
+            answer: answer,
+          );
+        }
       }
     }
     
@@ -687,7 +740,9 @@ class _AssessmentFormState extends State<AssessmentForm> {
 
   /// Affiche le dialogue des statistiques
   Future<void> _showStatsDialog() async {
-    final themes = _structureService.getAllThemes();
+    if (_assessmentStructure == null) return;
+    
+    final themes = _assessmentStructure!.sortedThemes;
     
     return showDialog<void>(
       context: context,

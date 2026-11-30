@@ -50,6 +50,22 @@ class AssessmentMetadata extends Equatable {
     };
   }
 
+  AssessmentMetadata copyWith({
+    String? title,
+    String? description,
+    String? version,
+    DateTime? created,
+    String? source,
+  }) {
+    return AssessmentMetadata(
+      title: title ?? this.title,
+      description: description ?? this.description,
+      version: version ?? this.version,
+      created: created ?? this.created,
+      source: source ?? this.source,
+    );
+  }
+
   @override
   String toString() => title;
 }
@@ -175,6 +191,17 @@ class AssessmentStructure extends Equatable {
   List<Question> get allQuestions {
     return themes.expand((t) => t.questions).toList();
   }
+  
+  /// Obtenir le thème qui contient une question spécifique
+  Theme? getThemeByQuestion(String questionId) {
+    for (final theme in themes) {
+      if (theme.hasQuestion(questionId)) {
+        return theme;
+      }
+    }
+    return null;
+  }
+
 
   /// Obtenir le nombre total de questions
   int get totalQuestionCount => allQuestions.length;
