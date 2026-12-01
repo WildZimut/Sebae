@@ -1,0 +1,463 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:intl/intl.dart';
+
+import '../../wuect/utils/error_handler.dart';
+import '../models/simplified_comparison.dart';
+import '../services/wuect_easy_report_service.dart';
+import '../services/wuect_easy_study_service.dart';
+
+class WuectEasyScreen extends StatefulWidget {
+  final SimplifiedComparison? study;
+
+  const WuectEasyScreen({super.key, this.study});
+
+  @override
+  State<WuectEasyScreen> createState() => _WuectEasyScreenState();
+}
+
+class _WuectEasyScreenState extends State<WuectEasyScreen> {
+  final _formKey = GlobalKey<FormState>();
+
+  final _projectNameController = TextEditingController();
+  final _systemName1Controller = TextEditingController();
+  final _systemPower1Controller = TextEditingController();
+  final _systemHours1Controller = TextEditingController(text: '1000');
+  final _systemName2Controller = TextEditingController();
+  final _systemPower2Controller = TextEditingController();
+  final _systemHours2Controller = TextEditingController(text: '1000');
+  final _price1Controller = TextEditingController(text: '0,10');
+  final _price2Controller = TextEditingController(text: '0,13');
+  final _price3Controller = TextEditingController(text: '0,15');
+
+  final _numberFormat = NumberFormat('#,##0', 'fr_FR');
+  final _currencyFormat = NumberFormat.currency(
+    locale: 'fr_FR',
+    symbol: '€',
+    decimalDigits: 0,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    final study = widget.study;
+    if (study != null) {
+      _projectNameController.text = study.projectName;
+      _systemName1Controller.text = study.systemName1;
+      _systemPower1Controller.text = _formatInput(study.systemPower1);
+      _systemHours1Controller.text = _formatInput(study.systemHours1);
+      _systemName2Controller.text = study.systemName2;
+      _systemPower2Controller.text = _formatInput(study.systemPower2);
+      _systemHours2Controller.text = _formatInput(study.systemHours2);
+      if (study.electricityPrices.length >= 3) {
+        _price1Controller.text = _formatInput(study.electricityPrices[0]);
+        _price2Controller.text = _formatInput(study.electricityPrices[1]);
+        _price3Controller.text = _formatInput(study.electricityPrices[2]);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final controller in [
+      _projectNameController,
+      _systemName1Controller,
+      _systemPower1Controller,
+      _systemHours1Controller,
+      _systemName2Controller,
+      _systemPower2Controller,
+      _systemHours2Controller,
+      _price1Controller,
+      _price2Controller,
+      _price3Controller,
+    ]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  String _formatInput(double value) {
+    return value == value.roundToDouble()
+        ? value.toInt().toString()
+        : value.toStringAsFixed(2).replaceAll('.', ',');
+  }
+
+  double? _parseNumber(String value) {
+    return double.tryParse(
+      value.trim().replaceAll(',', '.').replaceAll(' ', ''),
+    );
+  }
+
+  SimplifiedComparison? _buildComparison() {
+    final power1 = _parseNumber(_systemPower1Controller.text);
+    final hours1 = _parseNumber(_systemHours1Controller.text);
+    final power2 = _parseNumber(_systemPower2Controller.text);
+    final hours2 = _parseNumber(_systemHours2Controller.text);
+    final price1 = _parseNumber(_price1Controller.text);
+    final price2 = _parseNumber(_price2Controller.text);
+    final price3 = _parseNumber(_price3Controller.text);
+
+    if (power1 == null ||
+        hours1 == null ||
+        power2 == null ||
+        hours2 == null ||
+        price1 == null ||
+        price2 == null ||
+        price3 == null) {
+      return null;
+    }
+
+    return SimplifiedComparison(
+      id: widget.study?.id,
+      createdAt: widget.study?.createdAt,
+      projectName: _projectNameController.text,
+      systemName1: _systemName1Controller.text.trim(),
+      systemPower1: power1,
+      systemHours1: hours1,
+      systemName2: _systemName2Controller.text.trim(),
+      systemPower2: power2,
+      systemHours2: hours2,
+      electricityPrices: [price1, price2, price3],
+    );
+  }
+
+  Future<void> _exportDocx() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final comparison = _buildComparison();
+    if (comparison == null) {
+      ErrorHandler.showSnackBar(
+        context,
+        'Veuillez vérifier les valeurs numériques.',
+        error: true,
+      );
+      return;
+    }
+
+    try {
+      Uint8List bytes;
+      try {
+        final template = await rootBundle.load(
+          'assets/templates/WUECTeasy_template.docx',
+        );
+        bytes = await WuectEasyReportService.generateFromTemplate(
+          templateBytes: template.buffer.asUint8List(),
+          comparison: comparison,
+        );
+      } catch (_) {
+        bytes = await WuectEasyReportService.generateDocx(comparison);
+      }
+      final safeProjectName = comparison.projectName.trim().replaceAll(
+        RegExp(r'[^a-zA-Z0-9_-]'),
+        '_',
+      );
+      final fileName =
+          '${safeProjectName.isEmpty ? 'comparatif_energie' : safeProjectName}_simplifie.docx';
+
+      final filePath = await FilePicker.saveFile(
+        dialogTitle: 'Enregistrer le comparatif simplifié',
+        fileName: fileName,
+        allowedExtensions: ['docx'],
+        type: FileType.custom,
+        bytes: bytes,
+        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      );
+
+      if (filePath != null && mounted) {
+        ErrorHandler.showSnackBar(
+          context,
+          'Rapport Word enregistré : $filePath',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ErrorHandler.showSnackBar(
+          context,
+          'Erreur lors de l’export Word : $e',
+          error: true,
+        );
+      }
+    }
+  }
+
+  Future<void> _saveStudy() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final comparison = _buildComparison();
+    if (comparison == null) {
+      ErrorHandler.showSnackBar(
+        context,
+        'Veuillez vérifier les valeurs numériques.',
+        error: true,
+      );
+      return;
+    }
+
+    try {
+      await WuectEasyStudyService.save(comparison);
+      if (mounted) {
+        ErrorHandler.showSnackBar(context, 'Étude WUECTeasy enregistrée');
+      }
+    } catch (e) {
+      if (mounted) {
+        ErrorHandler.showSnackBar(
+          context,
+          'Erreur lors de l’enregistrement : $e',
+          error: true,
+        );
+      }
+    }
+  }
+
+  String _formatNumber(double value) {
+    return _numberFormat.format(value.round()).replaceAll(',', ' ');
+  }
+
+  String _formatCurrency(double value) {
+    return _currencyFormat.format(value);
+  }
+
+  Widget _numberField({
+    required TextEditingController controller,
+    required String label,
+    required String suffix,
+  }) {
+    return TextFormField(
+      controller: controller,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(
+        labelText: label,
+        suffixText: suffix,
+        border: const OutlineInputBorder(),
+      ),
+      validator: (value) {
+        final parsed = value == null ? null : _parseNumber(value);
+        if (parsed == null || parsed < 0) {
+          return 'Valeur numérique requise';
+        }
+        return null;
+      },
+    );
+  }
+
+  Widget _preview(SimplifiedComparison comparison) {
+    final rows = [1, 5, 10].map((years) {
+      final firstPrice = comparison.electricityPrices.first;
+      final lastPrice = comparison.electricityPrices.last;
+      return DataRow(
+        cells: [
+          DataCell(Text('$years an${years > 1 ? 's' : ''}')),
+          DataCell(Text(_formatNumber(comparison.savingForYears(years)))),
+          DataCell(
+            Text(
+              _formatCurrency(comparison.cumulativeSaving(years, firstPrice)),
+            ),
+          ),
+          DataCell(
+            Text(
+              _formatCurrency(comparison.cumulativeSaving(years, lastPrice)),
+            ),
+          ),
+        ],
+      );
+    }).toList();
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Aperçu du comparatif',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              '${comparison.systemName1} : ${_formatNumber(comparison.systemPower1)} kW',
+            ),
+            Text(
+              '${comparison.systemName2} : ${_formatNumber(comparison.systemPower2)} kW',
+            ),
+            Text(
+              'Économie de puissance : ${_formatNumber(comparison.systemPower1 - comparison.systemPower2)} kW (${comparison.powerReductionPercent.toStringAsFixed(1).replaceAll('.', ',')} %)',
+            ),
+            Text(
+              'Gain énergétique annuel : ${_formatNumber(comparison.annualSavingConsumption)} kWh',
+            ),
+            const SizedBox(height: 12),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                columns: const [
+                  DataColumn(label: Text('Durée')),
+                  DataColumn(label: Text('Économie kWh')),
+                  DataColumn(label: Text('Économie prix bas')),
+                  DataColumn(label: Text('Économie prix haut')),
+                ],
+                rows: rows,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final comparison = _buildComparison();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('WUECTeasy - Comparatif simplifié'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.save_outlined),
+            tooltip: 'Enregistrer l’étude',
+            onPressed: _saveStudy,
+          ),
+        ],
+      ),
+      body: Form(
+        key: _formKey,
+        onChanged: () => setState(() {}),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextFormField(
+                controller: _projectNameController,
+                decoration: const InputDecoration(
+                  labelText: 'Nom du projet',
+                  prefixIcon: Icon(Icons.folder_outlined),
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Veuillez saisir le nom du projet'
+                    : null,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Premier système',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _systemName1Controller,
+                decoration: const InputDecoration(
+                  labelText: 'Nom du système 1',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) =>
+                    value == null || value.trim().isEmpty ? 'Nom requis' : null,
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: _numberField(
+                      controller: _systemPower1Controller,
+                      label: 'Puissance du système 1',
+                      suffix: 'kW',
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _numberField(
+                      controller: _systemHours1Controller,
+                      label: 'Heures du système 1',
+                      suffix: 'h/an',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Second système',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _systemName2Controller,
+                decoration: const InputDecoration(
+                  labelText: 'Nom du système 2',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) =>
+                    value == null || value.trim().isEmpty ? 'Nom requis' : null,
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: _numberField(
+                      controller: _systemPower2Controller,
+                      label: 'Puissance du système 2',
+                      suffix: 'kW',
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _numberField(
+                      controller: _systemHours2Controller,
+                      label: 'Heures du système 2',
+                      suffix: 'h/an',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Prix de l’électricité',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  for (final entry in [
+                    _price1Controller,
+                    _price2Controller,
+                    _price3Controller,
+                  ].asMap().entries) ...[
+                    if (entry.key > 0) const SizedBox(width: 12),
+                    Expanded(
+                      child: _numberField(
+                        controller: entry.value,
+                        label: 'Scénario ${entry.key + 1}',
+                        suffix: '€/kWh',
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (comparison != null) _preview(comparison),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: _exportDocx,
+                icon: const Icon(Icons.description_outlined),
+                label: const Text('Exporter en Word'),
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+              ),
+              ElevatedButton.icon(
+                onPressed: _saveStudy,
+                icon: const Icon(Icons.save_outlined),
+                label: const Text('Sauvegarder l’étude'),
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

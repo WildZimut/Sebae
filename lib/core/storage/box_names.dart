@@ -29,6 +29,7 @@ abstract final class BoxNames {
   static const wuectSystemes = 'wuect_systemes';
   static const wuectPompes = 'wuect_pompes';
   static const wuectSettings = 'wuect_settings';
+  static const wuectEasyStudies = 'wuect_easy_studies';
 
   // --- Module Produits techniques ---
   static const technicalProducts = 'technical_products';
@@ -53,6 +54,7 @@ abstract final class BoxNames {
     wuectSystemes,
     wuectPompes,
     wuectSettings,
+    wuectEasyStudies,
     technicalProducts,
     one2OneMeetings,
   ];

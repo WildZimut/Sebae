@@ -192,6 +192,8 @@ extension AnswerFactory on Answer {
       QuestionType.scale => ScaleAnswer(value as int),
       QuestionType.ranking => RankingAnswer((value as Map).cast<String, int>()),
       QuestionType.table => TableAnswer((value as List).cast<Map<String, dynamic>>()),
+      QuestionType.date => TextAnswer(value as String),
+      QuestionType.rating => ScaleAnswer(value as int),
     };
   }
 }

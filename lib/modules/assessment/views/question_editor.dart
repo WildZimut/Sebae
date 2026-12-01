@@ -234,8 +234,9 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
                 const SizedBox(height: 12),
               ],
 
-              // Paramètres pour l'échelle
-              if (_type == QuestionType.scale) ...[
+              // Paramètres pour l'échelle ou la notation
+              if (_type == QuestionType.scale ||
+                  _type == QuestionType.rating) ...[
                 Row(
                   children: [
                     Expanded(
@@ -469,6 +470,8 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
       QuestionType.scale => 'Échelle',
       QuestionType.ranking => 'Classement',
       QuestionType.table => 'Tableau',
+      QuestionType.date => 'Date',
+      QuestionType.rating => 'Notation (étoiles)',
     };
   }
 

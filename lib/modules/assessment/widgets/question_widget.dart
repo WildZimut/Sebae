@@ -86,6 +86,10 @@ class _QuestionWidgetState extends State<QuestionWidget> {
         return _buildRankingField();
       case QuestionType.table:
         return _buildTableField();
+      case QuestionType.date:
+        return _buildDateField();
+      case QuestionType.rating:
+        return _buildRatingField();
     }
   }
 
@@ -567,5 +571,71 @@ class _QuestionWidgetState extends State<QuestionWidget> {
       default:
         return Text(value?.toString() ?? '');
     }
+  }
+
+  /// Champ de date
+  Widget _buildDateField() {
+    final initialValue = _currentAnswer is TextAnswer
+        ? (_currentAnswer as TextAnswer).value
+        : '';
+    final controller = TextEditingController(text: initialValue);
+
+    return TextFormField(
+      controller: controller,
+      readOnly: true,
+      decoration: const InputDecoration(
+        labelText: 'Sélectionner une date',
+        border: OutlineInputBorder(),
+        suffixIcon: Icon(Icons.calendar_today),
+      ),
+      onTap: () async {
+        final initialDate = initialValue.isNotEmpty
+            ? DateTime.tryParse(initialValue)
+            : null;
+        final picked = await showDatePicker(
+          context: context,
+          initialDate: initialDate ?? DateTime.now(),
+          firstDate: DateTime(1900),
+          lastDate: DateTime(2100),
+        );
+        if (picked != null) {
+          final value = '${picked.year.toString().padLeft(4, '0')}-'
+              '${picked.month.toString().padLeft(2, '0')}-'
+              '${picked.day.toString().padLeft(2, '0')}';
+          controller.text = value;
+          _currentAnswer = TextAnswer(value);
+          widget.onChanged(_currentAnswer!);
+        }
+      },
+    );
+  }
+
+  /// Champ de notation par étoiles
+  Widget _buildRatingField() {
+    final max = (widget.question.max ?? 5).toInt();
+    final initialValue = _currentAnswer is ScaleAnswer
+        ? (_currentAnswer as ScaleAnswer).value
+        : 0;
+
+    return Wrap(
+      spacing: 4,
+      children: List.generate(max, (index) {
+        final value = index + 1;
+        return IconButton(
+          tooltip: '$value / $max',
+          onPressed: () {
+            setState(() {
+              _currentAnswer = ScaleAnswer(value);
+              widget.onChanged(_currentAnswer!);
+            });
+          },
+          icon: Icon(
+            value <= initialValue ? Icons.star : Icons.star_border,
+            color: Colors.amber,
+            size: 30,
+          ),
+        );
+      }),
+    );
   }
 }

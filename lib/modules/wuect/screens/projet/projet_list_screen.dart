@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
+
 import '../../models/projet.dart';
 import '../../../../shared/models/contact.dart';
 import '../../../../shared/models/iv.dart';
@@ -44,7 +45,11 @@ class _ProjetListScreenState extends State<ProjetListScreen> {
     } catch (e) {
       setState(() => _isLoading = false);
       if (mounted) {
-        ErrorHandler.showSnackBar(context, 'Erreur de chargement: $e', error: true);
+        ErrorHandler.showSnackBar(
+          context,
+          'Erreur de chargement: $e',
+          error: true,
+        );
       }
     }
   }
@@ -58,7 +63,11 @@ class _ProjetListScreenState extends State<ProjetListScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ErrorHandler.showSnackBar(context, 'Erreur de suppression: $e', error: true);
+        ErrorHandler.showSnackBar(
+          context,
+          'Erreur de suppression: $e',
+          error: true,
+        );
       }
     }
   }
@@ -70,13 +79,35 @@ class _ProjetListScreenState extends State<ProjetListScreen> {
       return null;
     }
   }
-  
+
   Iv? _getIVById(String? ivId) {
     if (ivId == null) return null;
     try {
       return _ivs.firstWhere((iv) => iv.id == ivId);
     } catch (e) {
       return null;
+    }
+  }
+
+  Future<void> _openCreateProjet() async {
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const ProjetCreateScreen()),
+    );
+
+    if (!mounted) return;
+
+    if (result is int) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ProjetDetailScreen(projetId: result),
+        ),
+      );
+    }
+
+    if (mounted) {
+      await _loadData();
     }
   }
 
@@ -95,10 +126,7 @@ class _ProjetListScreenState extends State<ProjetListScreen> {
               onSaved: () => _loadData(),
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _loadData,
-          ),
+          IconButton(icon: const Icon(Icons.refresh), onPressed: _loadData),
           IconButton(
             icon: const Icon(Icons.close),
             tooltip: 'Quitter',
@@ -109,71 +137,69 @@ class _ProjetListScreenState extends State<ProjetListScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _projets.isEmpty
-              ? const Center(
-                  child: Text(
-                    'Aucun projet trouvé. Appuyez sur + pour en créer un.',
-                    style: TextStyle(color: Colors.grey),
+          ? const Center(
+              child: Text(
+                'Aucun projet trouvé. Appuyez sur + pour en créer un.',
+                style: TextStyle(color: Colors.grey),
+              ),
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.all(8),
+              itemCount: _projets.length,
+              itemBuilder: (context, index) {
+                final projet = _projets[index];
+                final contact = _getContactById(projet.contactId);
+                final iv = _getIVById(projet.ivId);
+                return Card(
+                  margin: const EdgeInsets.symmetric(
+                    vertical: 4,
+                    horizontal: 8,
                   ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(8),
-                  itemCount: _projets.length,
-                  itemBuilder: (context, index) {
-                    final projet = _projets[index];
-                    final contact = _getContactById(projet.contactId);
-                    final iv = _getIVById(projet.ivId);
-                    return Card(
-                      margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-                      child: ListTile(
-                        title: Text(projet.nomSite),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (contact != null) ...[
-                              Text('Client: ${contact.displayName}'),
-                              Text('Contact: ${contact.fullName}'),
-                            ],
-                            if (iv != null) ...[
-                              Text('IV: ${iv.name}'),
-                            ],
-                            Text('Coût énergie: ${projet.coutEnergie} EUR/kWh'),
-                          ],
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              icon: const Icon(Icons.edit, color: Colors.blue),
-                              onPressed: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => ProjetDetailScreen(projetId: projet.id!),
-                                ),
-                              ).then((_) => {if (mounted) _loadData()}),
+                  child: ListTile(
+                    title: Text(projet.nomSite),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (contact != null) ...[
+                          Text('Client: ${contact.displayName}'),
+                          Text('Contact: ${contact.fullName}'),
+                        ],
+                        if (iv != null) ...[Text('IV: ${iv.name}')],
+                        Text('Coût énergie: ${projet.coutEnergie} EUR/kWh'),
+                      ],
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.edit, color: Colors.blue),
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  ProjetDetailScreen(projetId: projet.id!),
                             ),
-                            IconButton(
-                              icon: const Icon(Icons.delete, color: Colors.red),
-                              onPressed: () => _showDeleteConfirmation(projet.id!),
-                            ),
-                          ],
+                          ).then((_) => {if (mounted) _loadData()}),
                         ),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => ProjetDetailScreen(projetId: projet.id!),
-                          ),
-                        ).then((_) => {if (mounted) _loadData()}),
+                        IconButton(
+                          icon: const Icon(Icons.delete, color: Colors.red),
+                          onPressed: () => _showDeleteConfirmation(projet.id!),
+                        ),
+                      ],
+                    ),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) =>
+                            ProjetDetailScreen(projetId: projet.id!),
                       ),
-                    );
-                  },
-                ),
+                    ).then((_) => {if (mounted) _loadData()}),
+                  ),
+                );
+              },
+            ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => const ProjetCreateScreen(),
-          ),
-        ).then((_) => {if (mounted) _loadData()}),
+        onPressed: _openCreateProjet,
         child: const Icon(Icons.add),
       ),
     );
@@ -184,7 +210,9 @@ class _ProjetListScreenState extends State<ProjetListScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Supprimer le projet'),
-        content: const Text('Êtes-vous sûr de vouloir supprimer ce projet ? Toutes les données associées (systèmes, pompes) seront également supprimées.'),
+        content: const Text(
+          'Êtes-vous sûr de vouloir supprimer ce projet ? Toutes les données associées (systèmes, pompes) seront également supprimées.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),

@@ -576,7 +576,7 @@ class _ProjetDetailScreenState extends State<ProjetDetailScreen> {
     int? systemeId, [
     String? nomSysteme,
   ]) async {
-    final result = await Navigator.push(
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => SystemeFormScreen(
@@ -587,8 +587,11 @@ class _ProjetDetailScreenState extends State<ProjetDetailScreen> {
       ),
     );
 
-    if (result == true && mounted) {
-      _loadData();
+    // Rafraîchir même si le formulaire est fermé avec le bouton retour.
+    // Certaines actions reviennent avec null, mais les données ont déjà été
+    // enregistrées dans Hive et doivent être affichées immédiatement.
+    if (mounted) {
+      await _loadData();
     }
   }
 
@@ -742,7 +745,7 @@ class _ProjetDetailScreenState extends State<ProjetDetailScreen> {
 
   /// Navigation vers le formulaire de pompe
   Future<void> _navigateToPompeForm(int systemeId, int? pompeId) async {
-    final result = await Navigator.push(
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) =>
@@ -750,8 +753,8 @@ class _ProjetDetailScreenState extends State<ProjetDetailScreen> {
       ),
     );
 
-    if (result == true && mounted) {
-      _loadData();
+    if (mounted) {
+      await _loadData();
     }
   }
 

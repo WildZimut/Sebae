@@ -153,6 +153,7 @@ class HiveService {
       Hive.openBox<Systeme>(BoxNames.wuectSystemes),
       Hive.openBox<Pompe>(BoxNames.wuectPompes),
       Hive.openBox(BoxNames.wuectSettings),
+      Hive.openBox(BoxNames.wuectEasyStudies),
       Hive.openBox<TechnicalProduct>(BoxNames.technicalProducts),
       Hive.openBox(BoxNames.one2OneMeetings),
     ]);

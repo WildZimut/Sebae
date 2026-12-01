@@ -6,6 +6,7 @@ import '../models/question.dart';
 import '../models/question_type.dart';
 import 'theme_editor.dart';
 import 'question_editor.dart';
+import '../widgets/question_widget.dart';
 
 /// Éditeur de la structure de l'assessment
 class AssessmentEditor extends StatefulWidget {
@@ -33,6 +34,13 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
             icon: const Icon(Icons.reorder),
             tooltip: 'Réorganiser les thèmes',
             onPressed: () => _showReorderThemesDialog(context),
+          ),
+          IconButton(
+            icon: const Icon(Icons.visibility),
+            tooltip: 'Aperçu du formulaire',
+            onPressed: _selectedThemeId == null
+                ? null
+                : () => _showPreviewDialog(context),
           ),
         ],
       ),
@@ -187,6 +195,11 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      IconButton(
+                        icon: const Icon(Icons.copy, size: 18),
+                        tooltip: 'Dupliquer la question',
+                        onPressed: () => _duplicateQuestion(context, service, question),
+                      ),
                       IconButton(
                         icon: const Icon(Icons.edit, size: 18),
                         onPressed: () => _editQuestion(context, question),
@@ -441,6 +454,43 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
     );
   }
 
+  /// Dupliquer une question
+  Future<void> _duplicateQuestion(
+    BuildContext context,
+    AssessmentStructureService service,
+    Question question,
+  ) async {
+    final themeId = _selectedThemeId;
+    if (themeId == null) return;
+
+    await service.addQuestion(
+      themeId: themeId,
+      text: '${question.text} (copie)',
+      type: question.type,
+      required: question.required,
+      order: question.order + 1,
+      options: question.options,
+      min: question.min,
+      max: question.max,
+      labels: question.labels,
+      columns: question.columns,
+      rows: question.rows,
+      placeholder: question.placeholder,
+      maxLength: question.maxLength,
+      trueLabel: question.trueLabel,
+      falseLabel: question.falseLabel,
+      defaultOption: question.defaultOption,
+      minSelections: question.minSelections,
+      maxSelections: question.maxSelections,
+    );
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Question dupliquée')),
+      );
+    }
+  }
+
   /// Supprimer un thème
   Future<void> _deleteTheme(
     BuildContext context,
@@ -507,5 +557,46 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
         await service.deleteQuestion(questionId);
       }
     });
+  }
+
+  /// Affiche la boîte de dialogue d'aperçu
+  Future<void> _showPreviewDialog(BuildContext context) async {
+    final themeId = _selectedThemeId;
+    if (themeId == null) return;
+
+    final service = Provider.of<AssessmentStructureService>(context, listen: false);
+    final theme = service.getTheme(themeId);
+    if (theme == null) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: Key('assessment_preview_$themeId'),
+        title: Text('Aperçu — ${theme.title}'),
+        content: SizedBox(
+          width: 720,
+          height: 520,
+          child: theme.questions.isEmpty
+              ? const Center(child: Text('Ce thème ne contient aucune question'))
+              : ListView.builder(
+                  itemCount: theme.questions.length,
+                  itemBuilder: (context, index) {
+                    final question = theme.questions[index];
+                    return QuestionWidget(
+                      key: Key('preview_${question.id}'),
+                      question: question,
+                      onChanged: (_) {},
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Fermer'),
+          ),
+        ],
+      ),
+    );
   }
 }

@@ -215,6 +215,8 @@ final deleted = await assessmentService.deleteAssessment(
 | `scale` | Échelle (1-5, 1-10) | `Slider` | `ScaleAnswer` |
 | `ranking` | Classement | `ReorderableListView` | `RankingAnswer` |
 | `table` | Tableau | Custom widget | `TableAnswer` |
+| `date` | Date dans un calendrier | `TextFormField` avec sélecteur | `TextAnswer` |
+| `rating` | Notation par étoiles | Boutons étoilés | `ScaleAnswer` |
 
 ## Intégration dans l'application
 

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
+
 import '../../models/projet.dart';
 import '../../../../shared/models/contact.dart';
 import '../../../../shared/models/iv.dart';
 import '../../services/database_service.dart';
 import '../../utils/decimal_input_formatter.dart';
 import '../../utils/error_handler.dart';
-
 
 class ProjetCreateScreen extends StatefulWidget {
   const ProjetCreateScreen({super.key});
@@ -17,16 +17,18 @@ class ProjetCreateScreen extends StatefulWidget {
 class _ProjetCreateScreenState extends State<ProjetCreateScreen> {
   final DatabaseService _db = DatabaseService.instance;
   final _formKey = GlobalKey<FormState>();
-  
+
   List<Contact> _contacts = [];
   List<Iv> _ivs = [];
   String? _selectedContactId;
   String? _selectedIVId;
-  
+
   final TextEditingController _nomSiteController = TextEditingController();
   final TextEditingController _coutEnergieController = TextEditingController();
-  final TextEditingController _pourcentageAugmentationEnergieController = TextEditingController();
-  final TextEditingController _percentagePerteRendementController = TextEditingController();
+  final TextEditingController _pourcentageAugmentationEnergieController =
+      TextEditingController();
+  final TextEditingController _percentagePerteRendementController =
+      TextEditingController();
 
   bool _isLoading = true;
 
@@ -44,10 +46,10 @@ class _ProjetCreateScreenState extends State<ProjetCreateScreen> {
       setState(() {
         _contacts = contacts;
         _ivs = ivs;
-        
+
         if (_contacts.isNotEmpty) {
           // Conserver la sélection actuelle si le contact existe toujours
-          if (_selectedContactId == null || 
+          if (_selectedContactId == null ||
               !_contacts.any((c) => c.id == _selectedContactId)) {
             // Si aucun contact sélectionné ou si le contact n'existe plus,
             // sélectionner le premier contact
@@ -57,42 +59,60 @@ class _ProjetCreateScreenState extends State<ProjetCreateScreen> {
         } else {
           _selectedContactId = null;
         }
-        
+
         // Sélectionner le premier IV par défaut si disponible
         if (_ivs.isNotEmpty && _selectedIVId == null) {
           _selectedIVId = _ivs.first.id;
         }
-        
+
         _isLoading = false;
       });
     } catch (e) {
       setState(() => _isLoading = false);
       if (mounted) {
-        ErrorHandler.showSnackBar(context, 'Erreur de chargement: $e', error: true);
+        ErrorHandler.showSnackBar(
+          context,
+          'Erreur de chargement: $e',
+          error: true,
+        );
       }
     }
   }
 
   Future<void> _saveProjet() async {
     if (!_formKey.currentState!.validate()) return;
-    
+
     if (_selectedContactId == null) {
       if (mounted) {
-        ErrorHandler.showSnackBar(context, 'Veuillez sélectionner un contact', error: true);
+        ErrorHandler.showSnackBar(
+          context,
+          'Veuillez sélectionner un contact',
+          error: true,
+        );
       }
       return;
     }
 
     setState(() => _isLoading = true);
     try {
-      final cout = double.tryParse(_coutEnergieController.text.replaceAll(',', '.'));
-      final aug = double.tryParse(_pourcentageAugmentationEnergieController.text.replaceAll(',', '.'));
-      final perte = double.tryParse(_percentagePerteRendementController.text.replaceAll(',', '.'));
+      final cout = double.tryParse(
+        _coutEnergieController.text.replaceAll(',', '.'),
+      );
+      final aug = double.tryParse(
+        _pourcentageAugmentationEnergieController.text.replaceAll(',', '.'),
+      );
+      final perte = double.tryParse(
+        _percentagePerteRendementController.text.replaceAll(',', '.'),
+      );
 
       if (cout == null || aug == null || perte == null) {
         setState(() => _isLoading = false);
         if (mounted) {
-          ErrorHandler.showSnackBar(context, 'Veuillez vérifier les valeurs numériques', error: true);
+          ErrorHandler.showSnackBar(
+            context,
+            'Veuillez vérifier les valeurs numériques',
+            error: true,
+          );
         }
         return;
       }
@@ -106,16 +126,20 @@ class _ProjetCreateScreenState extends State<ProjetCreateScreen> {
         percentagePerteRendement: perte,
       );
 
-      await _db.insertProjet(projet);
+      final projetId = await _db.insertProjet(projet);
 
       if (mounted) {
         ErrorHandler.showSnackBar(context, 'Projet créé avec succès');
-        Navigator.pop(context, true);
+        Navigator.pop(context, projetId);
       }
     } catch (e) {
       setState(() => _isLoading = false);
       if (mounted) {
-        ErrorHandler.showSnackBar(context, 'Erreur de sauvegarde: $e', error: true);
+        ErrorHandler.showSnackBar(
+          context,
+          'Erreur de sauvegarde: $e',
+          error: true,
+        );
       }
     }
   }
@@ -123,9 +147,7 @@ class _ProjetCreateScreenState extends State<ProjetCreateScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Créer un Projet'),
-      ),
+      appBar: AppBar(title: const Text('Créer un Projet')),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
@@ -151,7 +173,7 @@ class _ProjetCreateScreenState extends State<ProjetCreateScreen> {
                       },
                     ),
                     const SizedBox(height: 16),
-                    
+
                     // Sélection du contact
                     InputDecorator(
                       decoration: const InputDecoration(
@@ -163,15 +185,19 @@ class _ProjetCreateScreenState extends State<ProjetCreateScreen> {
                           ? ListTile(
                               title: const Text('Aucun contact disponible'),
                               subtitle: const Text(
-                                  'Créez-le depuis « Bases partagées » dans Sebae'),
+                                'Créez-le depuis « Bases partagées » dans Sebae',
+                              ),
                             )
                           : () {
                               // Vérifier que la valeur sélectionnée existe toujours dans la liste
-                              final effectiveSelectedId = _selectedContactId != null && 
-                                  _contacts.any((c) => c.id == _selectedContactId)
+                              final effectiveSelectedId =
+                                  _selectedContactId != null &&
+                                      _contacts.any(
+                                        (c) => c.id == _selectedContactId,
+                                      )
                                   ? _selectedContactId
                                   : _contacts.first.id;
-                              
+
                               return DropdownButtonHideUnderline(
                                 child: DropdownButton<String>(
                                   value: effectiveSelectedId,
@@ -180,7 +206,8 @@ class _ProjetCreateScreenState extends State<ProjetCreateScreen> {
                                     return DropdownMenuItem<String>(
                                       value: contact.id,
                                       child: Text(
-                                          '${contact.displayName} - ${contact.fullName}'),
+                                        '${contact.displayName} - ${contact.fullName}',
+                                      ),
                                     );
                                   }).toList(),
                                   onChanged: (value) {
@@ -191,7 +218,7 @@ class _ProjetCreateScreenState extends State<ProjetCreateScreen> {
                             }(),
                     ),
                     const SizedBox(height: 16),
-                    
+
                     // Sélection de l'Ingénieur des Ventes (IV)
                     InputDecorator(
                       decoration: const InputDecoration(
@@ -211,7 +238,11 @@ class _ProjetCreateScreenState extends State<ProjetCreateScreen> {
                                 items: _ivs.map((iv) {
                                   return DropdownMenuItem<String>(
                                     value: iv.id,
-                                    child: Text(iv.shortLabel.isEmpty ? iv.name : '${iv.shortLabel} - ${iv.name}'),
+                                    child: Text(
+                                      iv.shortLabel.isEmpty
+                                          ? iv.name
+                                          : '${iv.shortLabel} - ${iv.name}',
+                                    ),
                                   );
                                 }).toList(),
                                 onChanged: (value) {
@@ -222,7 +253,7 @@ class _ProjetCreateScreenState extends State<ProjetCreateScreen> {
                             ),
                     ),
                     const SizedBox(height: 16),
-                    
+
                     TextFormField(
                       controller: _coutEnergieController,
                       decoration: const InputDecoration(
@@ -243,7 +274,7 @@ class _ProjetCreateScreenState extends State<ProjetCreateScreen> {
                       },
                     ),
                     const SizedBox(height: 16),
-                    
+
                     TextFormField(
                       controller: _pourcentageAugmentationEnergieController,
                       decoration: const InputDecoration(
@@ -265,7 +296,7 @@ class _ProjetCreateScreenState extends State<ProjetCreateScreen> {
                       },
                     ),
                     const SizedBox(height: 16),
-                    
+
                     TextFormField(
                       controller: _percentagePerteRendementController,
                       decoration: const InputDecoration(
@@ -287,7 +318,7 @@ class _ProjetCreateScreenState extends State<ProjetCreateScreen> {
                       },
                     ),
                     const SizedBox(height: 24),
-                    
+
                     ElevatedButton.icon(
                       icon: const Icon(Icons.save),
                       label: const Text('Sauvegarder'),
@@ -302,7 +333,6 @@ class _ProjetCreateScreenState extends State<ProjetCreateScreen> {
             ),
     );
   }
-
 
   @override
   void dispose() {

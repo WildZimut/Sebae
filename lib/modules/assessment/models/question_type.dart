@@ -28,6 +28,12 @@ enum QuestionType {
   
   /// Tableau avec colonnes et lignes
   table,
+
+  /// Date sélectionnable dans un calendrier
+  date,
+
+  /// Notation par étoiles
+  rating,
 }
 
 /// Extension pour convertir QuestionType en String et vice versa
@@ -44,6 +50,8 @@ extension QuestionTypeExtension on QuestionType {
       QuestionType.scale => 'scale',
       QuestionType.ranking => 'ranking',
       QuestionType.table => 'table',
+      QuestionType.date => 'date',
+      QuestionType.rating => 'rating',
     };
   }
 
@@ -59,6 +67,8 @@ extension QuestionTypeExtension on QuestionType {
       'scale' => QuestionType.scale,
       'ranking' => QuestionType.ranking,
       'table' => QuestionType.table,
+      'date' => QuestionType.date,
+      'rating' => QuestionType.rating,
       _ => throw ArgumentError('Invalid question type: $value'),
     };
   }

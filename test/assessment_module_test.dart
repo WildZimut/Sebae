@@ -95,8 +95,24 @@ void main() {
         max: 100,
       );
 
+      // Date
+      await service.addQuestion(
+        themeId: theme.id,
+        text: 'Date prévue',
+        type: QuestionType.date,
+      );
+
+      // Notation par étoiles
+      await service.addQuestion(
+        themeId: theme.id,
+        text: 'Niveau de satisfaction',
+        type: QuestionType.rating,
+        min: 1,
+        max: 5,
+      );
+
       var questions = service.getTheme(theme.id)!.questions;
-      expect(questions.length, 4);
+      expect(questions.length, 6);
 
       // Modification : change le type et le max de sélections
       await service.updateQuestion(
@@ -111,7 +127,7 @@ void main() {
 
       // Suppression
       await service.deleteQuestion(multi.id);
-      expect(service.getTheme(theme.id)!.questions.length, 3);
+      expect(service.getTheme(theme.id)!.questions.length, 5);
     });
   });
 }
