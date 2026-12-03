@@ -7,6 +7,7 @@ import '../services/assessment_template_service.dart';
 import '../services/scoring_service.dart';
 import '../services/user_assessment_service.dart';
 import 'file_actions.dart';
+import 'response_pdf.dart';
 
 /// Tableau commercial × section (dernière réponse envoyée de chacun).
 class SummaryTab extends StatefulWidget {
@@ -107,6 +108,7 @@ class _SummaryTabState extends State<SummaryTab> {
             child: DataTable(
               columns: [
                 const DataColumn(label: Text('Commercial')),
+                const DataColumn(label: Text('PDF')),
                 const DataColumn(label: Text('Total')),
                 for (final s in structure.themes)
                   DataColumn(
@@ -121,6 +123,17 @@ class _SummaryTabState extends State<SummaryTab> {
                   DataRow(
                     cells: [
                       DataCell(Text(name.isEmpty ? 'Sans nom' : name)),
+                      DataCell(
+                        IconButton(
+                          tooltip: 'Exporter en PDF',
+                          icon: const Icon(Icons.picture_as_pdf),
+                          onPressed: () => exportResponsePdf(
+                            context,
+                            service.structureFor(latest[name]!)!,
+                            latest[name]!,
+                          ),
+                        ),
+                      ),
                       DataCell(
                         _cell(
                           Scoring.total(
