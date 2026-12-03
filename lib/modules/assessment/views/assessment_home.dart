@@ -11,6 +11,7 @@ import '../services/user_assessment_service.dart';
 import 'file_actions.dart';
 import 'form_editor.dart';
 import 'form_fill.dart';
+import 'report_tab.dart';
 import 'response_pdf.dart';
 import 'review_screen.dart';
 import 'summary_tab.dart';
@@ -21,7 +22,7 @@ class AssessmentHome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const DefaultTabController(
-    length: 3,
+    length: 4,
     child: _HomeScaffold(),
   );
 }
@@ -38,11 +39,12 @@ class _HomeScaffold extends StatelessWidget {
           Tab(text: 'Formulaires'),
           Tab(text: 'Réponses'),
           Tab(text: 'Synthèse'),
+          Tab(text: 'Rapport'),
         ],
       ),
     ),
     body: const TabBarView(
-      children: [_FormsTab(), _ResponsesTab(), SummaryTab()],
+      children: [_FormsTab(), _ResponsesTab(), SummaryTab(), ReportTab()],
     ),
   );
 }

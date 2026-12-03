@@ -67,6 +67,13 @@ Future<pw.Font> _font(String style) async => pw.Font.ttf(
   await rootBundle.load('assets/fonts/LiberationSans-$style.ttf'),
 );
 
+/// Police embarquée des PDF du module.
+Future<pw.ThemeData> pdfTheme() async => pw.ThemeData.withFont(
+  base: await _font('Regular'),
+  bold: await _font('Bold'),
+  italic: await _font('Italic'),
+);
+
 /// Met en page une réponse comme le questionnaire : sections, questions
 /// numérotées, choix cochés, grilles et tableaux.
 Future<Uint8List> buildResponsePdf(
@@ -74,11 +81,7 @@ Future<Uint8List> buildResponsePdf(
   UserAssessment response, {
   required bool withEvaluation,
 }) async {
-  final theme = pw.ThemeData.withFont(
-    base: await _font('Regular'),
-    bold: await _font('Bold'),
-    italic: await _font('Italic'),
-  );
+  final theme = await pdfTheme();
   final document = pw.Document();
   document.addPage(
     pw.MultiPage(
