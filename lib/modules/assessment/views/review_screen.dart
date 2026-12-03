@@ -9,6 +9,7 @@ import '../models/question_type.dart';
 import '../models/user_assessment.dart';
 import '../services/scoring_service.dart';
 import '../services/user_assessment_service.dart';
+import 'response_pdf.dart';
 
 String scoreText(Score score) {
   if (score.max == 0) {
@@ -73,6 +74,14 @@ class _ReviewScreenState extends State<ReviewScreen> {
           '${a.ivName.isEmpty ? 'Sans nom' : a.ivName} — '
           '${Scoring.formatDate(a.assessmentDate)}',
         ),
+        actions: [
+          if (structure != null)
+            TextButton.icon(
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('Exporter en PDF'),
+              onPressed: () => exportResponsePdf(context, structure, a),
+            ),
+        ],
       ),
       body: structure == null
           ? const Center(child: Text('Formulaire introuvable.'))

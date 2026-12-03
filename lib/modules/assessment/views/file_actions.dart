@@ -12,6 +12,21 @@ Future<void> saveTextFile(
   required String extension,
   required String mimeType,
   required String content,
+}) => saveBytesFile(
+  context,
+  fileName: fileName,
+  extension: extension,
+  mimeType: mimeType,
+  bytes: Uint8List.fromList(utf8.encode(content)),
+);
+
+/// Enregistre un fichier binaire choisi par l'utilisateur.
+Future<void> saveBytesFile(
+  BuildContext context, {
+  required String fileName,
+  required String extension,
+  required String mimeType,
+  required Uint8List bytes,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
   try {
@@ -21,7 +36,7 @@ Future<void> saveTextFile(
           '${fileName.replaceAll(RegExp(r'[<>:"/\\|?*]'), '_')}.$extension',
       type: FileType.custom,
       allowedExtensions: [extension],
-      bytes: Uint8List.fromList(utf8.encode(content)),
+      bytes: bytes,
       mimeType: mimeType,
     );
     if (path != null) {

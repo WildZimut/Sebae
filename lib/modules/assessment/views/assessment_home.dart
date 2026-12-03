@@ -11,6 +11,7 @@ import '../services/user_assessment_service.dart';
 import 'file_actions.dart';
 import 'form_editor.dart';
 import 'form_fill.dart';
+import 'response_pdf.dart';
 import 'review_screen.dart';
 import 'summary_tab.dart';
 
@@ -268,6 +269,12 @@ class _ResponsesTab extends StatelessWidget {
         ),
         trailing: Wrap(
           children: [
+            if (structure != null && !r.isDraft)
+              IconButton(
+                tooltip: 'Exporter en PDF',
+                icon: const Icon(Icons.picture_as_pdf),
+                onPressed: () => exportResponsePdf(context, structure, r),
+              ),
             IconButton(
               tooltip: 'Modifier les réponses',
               icon: const Icon(Icons.edit_note),
