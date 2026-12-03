@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:sebae/modules/assessment/index.dart';
@@ -27,7 +28,11 @@ void _largeScreen(WidgetTester tester) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    // Le cache d'assets garde un Future lié à la zone du test précédent.
+    rootBundle.clear();
+  });
 
   testWidgets('l’accueil ouvre l’éditeur et une question se déplie', (
     tester,
