@@ -376,11 +376,8 @@ class _QuestionWidgetState extends State<QuestionWidget> {
               ),
             );
           },
-          onReorder: (oldIndex, newIndex) {
+          onReorderItem: (oldIndex, newIndex) {
             setState(() {
-              if (oldIndex < newIndex) {
-                newIndex -= 1;
-              }
               final item = rankedOptions.removeAt(oldIndex);
               rankedOptions.insert(newIndex, item);
               
@@ -414,7 +411,36 @@ class _QuestionWidgetState extends State<QuestionWidget> {
     final columns = widget.question.columns ?? [];
 
     if (columns.isEmpty) {
-      return const Text('Aucune colonne définie');
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          border: Border.all(color: Colors.red, style: BorderStyle.solid),
+          borderRadius: BorderRadius.circular(4),
+          color: Colors.red[50],
+        ),
+        child: const Text(
+          '⚠️ Erreur: Aucune colonne définie pour ce tableau. Veuillez configurer les colonnes dans le template.',
+          style: TextStyle(color: Colors.red),
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
+
+    // Vérifier que toutes les colonnes ont un nom
+    if (columns.any((col) => col.name.isEmpty)) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          border: Border.all(color: Colors.orange, style: BorderStyle.solid),
+          borderRadius: BorderRadius.circular(4),
+          color: Colors.orange[50],
+        ),
+        child: const Text(
+          '⚠️ Avertissement: Certaines colonnes n\'ont pas de nom défini.',
+          style: TextStyle(color: Colors.orange),
+          textAlign: TextAlign.center,
+        ),
+      );
     }
 
     // Créer une liste modifiable des lignes
