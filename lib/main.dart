@@ -22,12 +22,9 @@ Future<void> main() async {
     writeEntities: WuectMigrationWriter.writeEntities,
   );
 
-  // Initialise window_manager et attend que la fenetre soit prete
+  // La fenetre est affichee agrandie par le runner Windows
+  // (windows/runner/win32_window.cpp) ; window_manager sert a la piloter.
   await windowManager.ensureInitialized();
-  await windowManager.waitUntilReadyToShow();
-
-  // Configure la fenetre : maximisee (barre des taches visible, boutons de fenetre actifs)
-  await windowManager.maximize();
 
   // Initialise les données de locale françaises
   await initializeDateFormatting('fr_FR');
