@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../services/assessment_structure_service.dart';
 import '../models/theme.dart' as assessment_theme;
 import '../models/question.dart';
@@ -74,7 +75,8 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
                       return ListTile(
                         key: Key('theme_${theme.id}'),
                         selected: isSelected,
-                        selectedTileColor: Theme.of(context).primaryColor.withOpacity(0.1),
+                        selectedTileColor: Theme.of(context).primaryColor
+                            .withOpacity(0.1),
                         title: Text(theme.title),
                         subtitle: Text('${theme.questionCount} questions'),
                         trailing: Row(
@@ -86,11 +88,13 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
                             ),
                             IconButton(
                               icon: const Icon(Icons.delete, size: 18),
-                              onPressed: () => _deleteTheme(context, service, theme.id),
+                              onPressed: () =>
+                                  _deleteTheme(context, service, theme.id),
                             ),
                           ],
                         ),
-                        onTap: () => setState(() => _selectedThemeId = theme.id),
+                        onTap: () =>
+                            setState(() => _selectedThemeId = theme.id),
                       );
                     },
                   ),
@@ -102,7 +106,9 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
               Expanded(
                 child: _selectedThemeId == null
                     ? const Center(
-                        child: Text('Sélectionnez un thème pour voir ses questions'),
+                        child: Text(
+                          'Sélectionnez un thème pour voir ses questions',
+                        ),
                       )
                     : _buildThemeContent(context, service, _selectedThemeId!),
               ),
@@ -120,7 +126,7 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
     String themeId,
   ) {
     final theme = service.getTheme(themeId);
-    
+
     if (theme == null) {
       return const Center(child: Text('Thème non trouvé'));
     }
@@ -146,12 +152,14 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
                     IconButton(
                       icon: const Icon(Icons.add),
                       tooltip: 'Ajouter une question',
-                      onPressed: () => _showAddQuestionDialog(context, theme.id),
+                      onPressed: () =>
+                          _showAddQuestionDialog(context, theme.id),
                     ),
                     IconButton(
                       icon: const Icon(Icons.reorder),
                       tooltip: 'Réorganiser les questions',
-                      onPressed: () => _showReorderQuestionsDialog(context, theme),
+                      onPressed: () =>
+                          _showReorderQuestionsDialog(context, theme),
                     ),
                   ],
                 ),
@@ -173,7 +181,7 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
             itemCount: theme.questions.length,
             itemBuilder: (context, index) {
               final question = theme.questions[index];
-              
+
               return Card(
                 key: Key('question_${question.id}'),
                 margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
@@ -188,7 +196,10 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
                       if (question.required) ...[
                         const SizedBox(width: 8),
                         const Icon(Icons.star, color: Colors.red, size: 16),
-                        const Text('Obligatoire', style: TextStyle(color: Colors.red)),
+                        const Text(
+                          'Obligatoire',
+                          style: TextStyle(color: Colors.red),
+                        ),
                       ],
                     ],
                   ),
@@ -198,7 +209,8 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
                       IconButton(
                         icon: const Icon(Icons.copy, size: 18),
                         tooltip: 'Dupliquer la question',
-                        onPressed: () => _duplicateQuestion(context, service, question),
+                        onPressed: () =>
+                            _duplicateQuestion(context, service, question),
                       ),
                       IconButton(
                         icon: const Icon(Icons.edit, size: 18),
@@ -206,7 +218,8 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
                       ),
                       IconButton(
                         icon: const Icon(Icons.delete, size: 18),
-                        onPressed: () => _deleteQuestion(context, service, question.id),
+                        onPressed: () =>
+                            _deleteQuestion(context, service, question.id),
                       ),
                     ],
                   ),
@@ -270,7 +283,10 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
                   return;
                 }
 
-                final service = Provider.of<AssessmentStructureService>(context, listen: false);
+                final service = Provider.of<AssessmentStructureService>(
+                  context,
+                  listen: false,
+                );
                 await service.addTheme(
                   title: titleController.text,
                   description: descriptionController.text,
@@ -290,7 +306,10 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
 
   /// Affiche la boîte de dialogue pour réorganiser les thèmes
   Future<void> _showReorderThemesDialog(BuildContext context) async {
-    final service = Provider.of<AssessmentStructureService>(context, listen: false);
+    final service = Provider.of<AssessmentStructureService>(
+      context,
+      listen: false,
+    );
     final themes = service.getAllThemes();
 
     // Créer une liste réorganisable
@@ -350,7 +369,10 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
     BuildContext context,
     assessment_theme.Theme theme,
   ) async {
-    final service = Provider.of<AssessmentStructureService>(context, listen: false);
+    final service = Provider.of<AssessmentStructureService>(
+      context,
+      listen: false,
+    );
     final reorderableList = List<Question>.from(theme.questions);
 
     return showDialog<void>(
@@ -407,23 +429,27 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
   }
 
   /// Affiche la boîte de dialogue pour ajouter une question
-  Future<void> _showAddQuestionDialog(BuildContext context, String themeId) async {
+  Future<void> _showAddQuestionDialog(
+    BuildContext context,
+    String themeId,
+  ) async {
     return showDialog<void>(
       context: context,
       builder: (context) => QuestionEditorDialog(
         key: Key('add_question_theme_$themeId'),
         themeId: themeId,
         onSaved: () {
-          if (mounted) {
-            Navigator.pop(context);
-          }
+          if (mounted) setState(() {});
         },
       ),
     );
   }
 
   /// Éditer un thème
-  Future<void> _editTheme(BuildContext context, assessment_theme.Theme theme) async {
+  Future<void> _editTheme(
+    BuildContext context,
+    assessment_theme.Theme theme,
+  ) async {
     return showDialog<void>(
       context: context,
       builder: (context) => ThemeEditorDialog(
@@ -485,9 +511,8 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
     );
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Question dupliquée')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Question dupliquée')));
     }
   }
 
@@ -539,7 +564,9 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
       builder: (context) => AlertDialog(
         key: Key('delete_question_dialog_$questionId'),
         title: const Text('Supprimer la Question'),
-        content: const Text('Êtes-vous sûr de vouloir supprimer cette question ?'),
+        content: const Text(
+          'Êtes-vous sûr de vouloir supprimer cette question ?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -564,7 +591,10 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
     final themeId = _selectedThemeId;
     if (themeId == null) return;
 
-    final service = Provider.of<AssessmentStructureService>(context, listen: false);
+    final service = Provider.of<AssessmentStructureService>(
+      context,
+      listen: false,
+    );
     final theme = service.getTheme(themeId);
     if (theme == null) return;
 
@@ -577,7 +607,9 @@ class _AssessmentEditorState extends State<AssessmentEditor> {
           width: 720,
           height: 520,
           child: theme.questions.isEmpty
-              ? const Center(child: Text('Ce thème ne contient aucune question'))
+              ? const Center(
+                  child: Text('Ce thème ne contient aucune question'),
+                )
               : ListView.builder(
                   itemCount: theme.questions.length,
                   itemBuilder: (context, index) {

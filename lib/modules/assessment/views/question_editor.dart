@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../models/question.dart';
 import '../models/question_type.dart';
 import '../services/assessment_structure_service.dart';
@@ -23,7 +24,7 @@ class QuestionEditorDialog extends StatefulWidget {
 
 class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
   final _formKey = GlobalKey<FormState>();
-  
+
   late QuestionType _type;
   late TextEditingController _textController;
   late TextEditingController _placeholderController;
@@ -34,26 +35,39 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
   late TextEditingController _minSelController;
   late TextEditingController _maxSelController;
   late bool _required;
-  
+
   // Pour les types avec options
   final List<TextEditingController> _optionControllers = [];
-  
+
   // Pour les labels d'échelle
   final Map<int, TextEditingController> _labelControllers = {};
   final List<int> _scaleValues = [];
 
+  // Colonnes de tableau
+  final List<_TableColumnDraft> _tableColumns = [];
+
   @override
   void initState() {
     super.initState();
-    
+
     // Initialiser avec les valeurs existantes ou par défaut
     _type = widget.question?.type ?? QuestionType.text;
     _textController = TextEditingController(text: widget.question?.text ?? '');
-    _placeholderController = TextEditingController(text: widget.question?.placeholder ?? '');
-    _maxLengthController = TextEditingController(text: widget.question?.maxLength?.toString() ?? '');
-    _minController = TextEditingController(text: widget.question?.min?.toString() ?? '');
-    _maxController = TextEditingController(text: widget.question?.max?.toString() ?? '');
-    _orderController = TextEditingController(text: widget.question?.order.toString() ?? '');
+    _placeholderController = TextEditingController(
+      text: widget.question?.placeholder ?? '',
+    );
+    _maxLengthController = TextEditingController(
+      text: widget.question?.maxLength?.toString() ?? '',
+    );
+    _minController = TextEditingController(
+      text: widget.question?.min?.toString() ?? '',
+    );
+    _maxController = TextEditingController(
+      text: widget.question?.max?.toString() ?? '',
+    );
+    _orderController = TextEditingController(
+      text: widget.question?.order.toString() ?? '',
+    );
     _minSelController = TextEditingController(
       text: widget.question?.minSelections?.toString() ?? '',
     );
@@ -61,7 +75,7 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
       text: widget.question?.maxSelections?.toString() ?? '',
     );
     _required = widget.question?.required ?? false;
-    
+
     // Initialiser les options
     if (widget.question?.options != null) {
       for (final option in widget.question!.options!) {
@@ -70,7 +84,7 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
     } else {
       _optionControllers.add(TextEditingController());
     }
-    
+
     // Initialiser les labels pour l'échelle
     if (widget.question?.labels != null) {
       for (final entry in widget.question!.labels!.entries) {
@@ -78,7 +92,7 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
         _scaleValues.add(entry.key);
       }
     }
-    
+
     // Si c'est une échelle mais qu'il n'y a pas de labels, ajouter les valeurs min/max
     if (_type == QuestionType.scale && _scaleValues.isEmpty) {
       final min = (widget.question?.min ?? 1).toInt();
@@ -87,6 +101,24 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
         _scaleValues.add(i);
         _labelControllers[i] = TextEditingController();
       }
+    }
+
+    // Initialiser les colonnes de tableau si présentes
+    if (widget.question?.columns != null) {
+      for (final column in widget.question!.columns!) {
+        _tableColumns.add(
+          _TableColumnDraft(
+            name: column.name,
+            type: column.type,
+            options: column.options ?? const <String>[],
+            required: column.required,
+          ),
+        );
+      }
+    } else {
+      _tableColumns.add(
+        _TableColumnDraft(name: 'Colonne 1', type: QuestionType.text),
+      );
     }
   }
 
@@ -126,9 +158,7 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
               // Type de question
               DropdownButtonFormField<QuestionType>(
                 initialValue: _type,
-                decoration: const InputDecoration(
-                  labelText: 'Type *',
-                ),
+                decoration: const InputDecoration(labelText: 'Type *'),
                 items: QuestionType.values.map((type) {
                   return DropdownMenuItem<QuestionType>(
                     value: type,
@@ -146,7 +176,8 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
                 controller: _textController,
                 decoration: const InputDecoration(
                   labelText: 'Texte *',
-                  hintText: 'Ex: Sur quels équipements vous sentez-vous à l\'aise ?',
+                  hintText:
+                      'Ex: Sur quels équipements vous sentez-vous à l\'aise ?',
                 ),
                 validator: (value) {
                   if (value == null || value.isEmpty) {
@@ -331,6 +362,156 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
                 value: _required,
                 onChanged: (value) => setState(() => _required = value),
               ),
+
+              // Configuration des colonnes pour les questions de type tableau
+              if (_type == QuestionType.table) ...[
+                const Text(
+                  'Colonnes du tableau',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                if (_tableColumns.isEmpty)
+                  const Text('Aucune colonne configurée'),
+                ..._tableColumns.asMap().entries.map((entry) {
+                  final index = entry.key;
+                  final column = entry.value;
+
+                  if (needsColumnOptions(column.type) &&
+                      column.options.isEmpty) {
+                    column.options.add(TextEditingController());
+                  }
+
+                  return Card(
+                    key: Key('table_column_$index'),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextFormField(
+                                  controller: column.name,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Nom de la colonne',
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  validator: (value) =>
+                                      value == null || value.trim().isEmpty
+                                      ? 'Nom requis'
+                                      : null,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Supprimer la colonne',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () {
+                                  setState(() {
+                                    column.dispose();
+                                    _tableColumns.removeAt(index);
+                                  });
+                                },
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          DropdownButtonFormField<QuestionType>(
+                            initialValue: column.type,
+                            decoration: const InputDecoration(
+                              labelText: 'Type de colonne',
+                              border: OutlineInputBorder(),
+                            ),
+                            items: QuestionType.values
+                                .map(
+                                  (type) => DropdownMenuItem<QuestionType>(
+                                    value: type,
+                                    child: Text(_getTypeLabel(type)),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (value) {
+                              if (value == null) return;
+                              setState(() {
+                                column.type = value;
+                                if (needsColumnOptions(value) &&
+                                    column.options.isEmpty) {
+                                  column.options.add(TextEditingController());
+                                }
+                              });
+                            },
+                          ),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('Colonne obligatoire'),
+                            value: column.required,
+                            onChanged: (value) {
+                              setState(() => column.required = value);
+                            },
+                          ),
+                          if (needsColumnOptions(column.type)) ...[
+                            const Text('Choix disponibles'),
+                            ...column.options.asMap().entries.map((
+                              optionEntry,
+                            ) {
+                              final optionIndex = optionEntry.key;
+                              final optionController = optionEntry.value;
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: TextFormField(
+                                        controller: optionController,
+                                        decoration: InputDecoration(
+                                          labelText: 'Choix ${optionIndex + 1}',
+                                          border: const OutlineInputBorder(),
+                                        ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Supprimer le choix',
+                                      icon: const Icon(Icons.delete_outline),
+                                      onPressed: () {
+                                        setState(() {
+                                          optionController.dispose();
+                                          column.options.removeAt(optionIndex);
+                                        });
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }),
+                            TextButton.icon(
+                              onPressed: () {
+                                setState(() {
+                                  column.options.add(TextEditingController());
+                                });
+                              },
+                              icon: const Icon(Icons.add),
+                              label: const Text('Ajouter un choix'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+                TextButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _tableColumns.add(
+                        _TableColumnDraft(name: '', type: QuestionType.text),
+                      );
+                    });
+                  },
+                  icon: const Icon(Icons.add),
+                  label: const Text('Ajouter une colonne'),
+                ),
+                const SizedBox(height: 12),
+              ],
             ],
           ),
         ),
@@ -354,7 +535,10 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
               return;
             }
 
-            final service = Provider.of<AssessmentStructureService>(context, listen: false);
+            final service = Provider.of<AssessmentStructureService>(
+              context,
+              listen: false,
+            );
 
             try {
               // Collecter les options
@@ -392,55 +576,124 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
                   text: _textController.text,
                   type: _type,
                   required: _required,
-                  order: _orderController.text.isNotEmpty 
-                      ? int.parse(_orderController.text) 
+                  order: _orderController.text.isNotEmpty
+                      ? int.parse(_orderController.text)
                       : null,
                   options: options.isNotEmpty ? options : null,
-                  min: _minController.text.isNotEmpty 
-                      ? num.parse(_minController.text) 
+                  min: _minController.text.isNotEmpty
+                      ? num.parse(_minController.text)
                       : null,
-                  max: _maxController.text.isNotEmpty 
-                      ? num.parse(_maxController.text) 
+                  max: _maxController.text.isNotEmpty
+                      ? num.parse(_maxController.text)
                       : null,
                   labels: labels?.isNotEmpty == true ? labels : null,
-                  placeholder: _placeholderController.text.isNotEmpty 
-                      ? _placeholderController.text 
+                  placeholder: _placeholderController.text.isNotEmpty
+                      ? _placeholderController.text
                       : null,
-                  maxLength: _maxLengthController.text.isNotEmpty 
-                      ? int.parse(_maxLengthController.text) 
+                  maxLength: _maxLengthController.text.isNotEmpty
+                      ? int.parse(_maxLengthController.text)
                       : null,
                   minSelections: _selectionsFrom(_minSelController),
                   maxSelections: _selectionsFrom(_maxSelController),
+                  columns: _tableColumns.map((column) {
+                    return TableColumn(
+                      name: column.name.text,
+                      type: column.type,
+                      options: column.options
+                          .map((option) => option.text)
+                          .toList(),
+                      required: column.required,
+                    );
+                  }).toList(),
                 );
               } else {
+                List<TableColumn>? tableColumns;
+                if (_type == QuestionType.table) {
+                  if (_tableColumns.isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Veuillez ajouter au moins une colonne'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                    return;
+                  }
+
+                  tableColumns = [];
+                  for (final column in _tableColumns) {
+                    final name = column.name.text.trim();
+                    if (name.isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Toutes les colonnes doivent avoir un nom',
+                          ),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                      return;
+                    }
+
+                    final options = needsColumnOptions(column.type)
+                        ? column.options
+                              .map((option) => option.text.trim())
+                              .where((option) => option.isNotEmpty)
+                              .toList()
+                        : null;
+                    if (needsColumnOptions(column.type) &&
+                        (options == null || options.isEmpty)) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Chaque colonne à choix doit avoir au moins une option',
+                          ),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                      return;
+                    }
+
+                    tableColumns.add(
+                      TableColumn(
+                        name: name,
+                        type: column.type,
+                        options: options,
+                        required: column.required,
+                      ),
+                    );
+                  }
+                }
+
                 await service.updateQuestion(
                   questionId: widget.question!.id,
                   text: _textController.text,
                   type: _type,
                   required: _required,
-                  order: _orderController.text.isNotEmpty 
-                      ? int.parse(_orderController.text) 
+                  order: _orderController.text.isNotEmpty
+                      ? int.parse(_orderController.text)
                       : null,
                   options: options.isNotEmpty ? options : null,
-                  min: _minController.text.isNotEmpty 
-                      ? num.parse(_minController.text) 
+                  min: _minController.text.isNotEmpty
+                      ? num.parse(_minController.text)
                       : null,
-                  max: _maxController.text.isNotEmpty 
-                      ? num.parse(_maxController.text) 
+                  max: _maxController.text.isNotEmpty
+                      ? num.parse(_maxController.text)
                       : null,
                   labels: labels?.isNotEmpty == true ? labels : null,
-                  placeholder: _placeholderController.text.isNotEmpty 
-                      ? _placeholderController.text 
+                  placeholder: _placeholderController.text.isNotEmpty
+                      ? _placeholderController.text
                       : null,
-                  maxLength: _maxLengthController.text.isNotEmpty 
-                      ? int.parse(_maxLengthController.text) 
+                  maxLength: _maxLengthController.text.isNotEmpty
+                      ? int.parse(_maxLengthController.text)
                       : null,
                   minSelections: _selectionsFrom(_minSelController),
                   maxSelections: _selectionsFrom(_maxSelController),
+                  columns: tableColumns,
                 );
               }
 
               widget.onSaved();
+              if (mounted) Navigator.pop(context);
             } catch (e) {
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -491,5 +744,35 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
       QuestionType.ranking => true,
       _ => false,
     };
+  }
+
+  bool needsColumnOptions(QuestionType type) {
+    return type == QuestionType.select ||
+        type == QuestionType.multiselect ||
+        type == QuestionType.checkbox;
+  }
+}
+
+class _TableColumnDraft {
+  final TextEditingController name;
+  QuestionType type;
+  final List<TextEditingController> options;
+  bool required;
+
+  _TableColumnDraft({
+    required String name,
+    required this.type,
+    List<String> options = const [],
+    this.required = false,
+  }) : name = TextEditingController(text: name),
+       options = options
+           .map((option) => TextEditingController(text: option))
+           .toList();
+
+  void dispose() {
+    name.dispose();
+    for (final controller in options) {
+      controller.dispose();
+    }
   }
 }

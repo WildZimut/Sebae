@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
 
+import 'package:fl_chart/fl_chart.dart';
+
 import '../../wuect/utils/error_handler.dart';
 import '../models/simplified_comparison.dart';
 import '../services/wuect_easy_report_service.dart';
@@ -243,6 +245,189 @@ class _WuectEasyScreenState extends State<WuectEasyScreen> {
     );
   }
 
+  Widget _buildEnergyComparisonChart(SimplifiedComparison comparison) {
+    final system1Spots = <FlSpot>[];
+    final system2Spots = <FlSpot>[];
+
+    for (var year = 1; year <= 10; year++) {
+      system1Spots.add(
+        FlSpot(year.toDouble(), comparison.consumptionForYears(year)),
+      );
+      system2Spots.add(
+        FlSpot(year.toDouble(), comparison.consumption2ForYears(year)),
+      );
+    }
+
+    final maxConsumption = <double>[
+      ...system1Spots.map((spot) => spot.y),
+      ...system2Spots.map((spot) => spot.y),
+    ].reduce((first, second) => first > second ? first : second);
+    final yMax = maxConsumption == 0 ? 1.0 : maxConsumption * 1.10;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Énergie consommée cumulée',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 16,
+              runSpacing: 8,
+              children: [
+                _chartLegend(
+                  Theme.of(context).colorScheme.primary,
+                  comparison.systemName1,
+                ),
+                _chartLegend(
+                  Theme.of(context).colorScheme.tertiary,
+                  comparison.systemName2,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 320,
+              child: LineChart(
+                LineChartData(
+                  minX: 1,
+                  maxX: 10,
+                  minY: 0,
+                  maxY: yMax,
+                  clipData: const FlClipData.all(),
+                  gridData: const FlGridData(
+                    show: true,
+                    drawVerticalLine: true,
+                  ),
+                  borderData: FlBorderData(show: false),
+                  titlesData: FlTitlesData(
+                    topTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    rightTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    leftTitles: AxisTitles(
+                      axisNameWidget: const Text('kWh'),
+                      axisNameSize: 24,
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 68,
+                        interval: yMax / 5,
+                        getTitlesWidget: (value, meta) => Text(
+                          _formatNumber(value),
+                          style: const TextStyle(fontSize: 10),
+                        ),
+                      ),
+                    ),
+                    bottomTitles: AxisTitles(
+                      axisNameWidget: const Text('Années'),
+                      axisNameSize: 24,
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 34,
+                        interval: 1,
+                        getTitlesWidget: (value, meta) {
+                          final year = value.toInt();
+                          if (value != year.toDouble() ||
+                              year < 1 ||
+                              year > 10) {
+                            return const SizedBox.shrink();
+                          }
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              year.toString(),
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  lineBarsData: [
+                    LineChartBarData(
+                      spots: system1Spots,
+                      isCurved: false,
+                      color: Theme.of(context).colorScheme.primary,
+                      barWidth: 3,
+                      isStrokeCapRound: true,
+                      dotData: FlDotData(
+                        show: true,
+                        checkToShowDot: (spot, barData) =>
+                            spot.x == 1 || spot.x == 5 || spot.x == 10,
+                      ),
+                      belowBarData: BarAreaData(
+                        show: true,
+                        color: Theme.of(context).colorScheme.primary
+                            .withValues(alpha: 0.10),
+                      ),
+                    ),
+                    LineChartBarData(
+                      spots: system2Spots,
+                      isCurved: false,
+                      color: Theme.of(context).colorScheme.tertiary,
+                      barWidth: 3,
+                      isStrokeCapRound: true,
+                      dotData: FlDotData(
+                        show: true,
+                        checkToShowDot: (spot, barData) =>
+                            spot.x == 1 || spot.x == 5 || spot.x == 10,
+                      ),
+                      belowBarData: BarAreaData(
+                        show: true,
+                        color: Theme.of(context).colorScheme.tertiary
+                            .withValues(alpha: 0.10),
+                      ),
+                    ),
+                  ],
+                  lineTouchData: LineTouchData(
+                    touchTooltipData: LineTouchTooltipData(
+                      getTooltipColor: (_) => Colors.black87,
+                      getTooltipItems: (touchedSpots) {
+                        return touchedSpots.map((spot) {
+                          final label = spot.barIndex == 0
+                              ? comparison.systemName1
+                              : comparison.systemName2;
+                          return LineTooltipItem(
+                            '$label\nAnnée ${spot.x.toInt()} : ${_formatNumber(spot.y)} kWh',
+                            const TextStyle(color: Colors.white),
+                          );
+                        }).toList();
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _chartLegend(Color color, String label) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 14,
+          height: 14,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(label),
+      ],
+    );
+  }
+
   Widget _preview(SimplifiedComparison comparison) {
     final rows = [1, 5, 10].map((years) {
       final firstPrice = comparison.electricityPrices.first;
@@ -299,6 +484,73 @@ class _WuectEasyScreenState extends State<WuectEasyScreen> {
                   DataColumn(label: Text('Économie prix haut')),
                 ],
                 rows: rows,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _chartPreview(SimplifiedComparison comparison) {
+    final data = [1, 5, 10].map((years) {
+      final savingKwh = comparison.savingForYears(years);
+      final savingPriceLow = comparison.cumulativeSaving(
+        years,
+        comparison.electricityPrices.first,
+      );
+      final savingPriceHigh = comparison.cumulativeSaving(
+        years,
+        comparison.electricityPrices.last,
+      );
+      return FlSpot(years.toDouble(), savingKwh);
+    }).toList();
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Comparatif graphique',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 300,
+              child: LineChart(
+                LineChartData(
+                  gridData: FlGridData(show: false),
+                  titlesData: FlTitlesData(
+                    leftTitles: AxisTitles(
+                      sideTitles: SideTitles(showTitles: true),
+                    ),
+                    bottomTitles: AxisTitles(
+                      sideTitles: SideTitles(showTitles: true),
+                    ),
+                  ),
+                  borderData: FlBorderData(
+                    show: true,
+                    border: Border.all(
+                      color: const Color(0xff37434d),
+                      width: 1,
+                    ),
+                  ),
+                  minX: 0,
+                  maxX: 10,
+                  minY: 0,
+                  maxY: comparison.savingForYears(10) * 1.1,
+                  lineBarsData: [
+                    LineChartBarData(
+                      spots: data,
+                      isCurved: true,
+                      color: Colors.blue,
+                      dotData: FlDotData(show: false),
+                      belowBarData: BarAreaData(show: false),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -437,6 +689,8 @@ class _WuectEasyScreenState extends State<WuectEasyScreen> {
               ),
               const SizedBox(height: 16),
               if (comparison != null) _preview(comparison),
+              const SizedBox(height: 16),
+              if (comparison != null) _buildEnergyComparisonChart(comparison),
               const SizedBox(height: 16),
               ElevatedButton.icon(
                 onPressed: _exportDocx,
