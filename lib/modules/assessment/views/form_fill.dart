@@ -99,10 +99,14 @@ class _FormFillScreenState extends State<FormFillScreen> {
       if (_visible(s).isNotEmpty) s,
   ];
 
-  Map<String, String> _check(FormSection section) => {
-    for (final q in _visible(section))
-      q.id: ?Scoring.validate(q, _response.answers[q.id]),
-  };
+  Map<String, String> _check(FormSection section) {
+    final errors = <String, String>{};
+    for (final q in _visible(section)) {
+      final error = Scoring.validate(q, _response.answers[q.id]);
+      if (error != null) errors[q.id] = error;
+    }
+    return errors;
+  }
 
   void _showErrors(int page, Map<String, String> errors) {
     setState(() {
