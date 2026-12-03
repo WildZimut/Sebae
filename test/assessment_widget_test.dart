@@ -101,4 +101,26 @@ void main() {
     expect(find.text('Cette question est obligatoire.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('les sections se réduisent et se réaffichent', (tester) async {
+    _largeScreen(tester);
+    await tester.pumpWidget(
+      await _app(
+        (templates) =>
+            FormEditorScreen(templateId: templates.templates.first.id),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final question = find.textContaining('1. Sur quels équipements');
+
+    await tester.tap(find.text('Réduire toutes les sections'));
+    await tester.pumpAndSettle();
+    expect(question, findsNothing);
+    expect(find.text('Ajouter une question'), findsNothing);
+
+    await tester.tap(find.byTooltip('Afficher la section').first);
+    await tester.pumpAndSettle();
+    expect(question, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -27,6 +27,9 @@ class _FormEditorScreenState extends State<FormEditorScreen> {
   late final AssessmentTemplateService _service;
   late AssessmentTemplate _template;
   String? _openId;
+
+  /// Sections réduites : un réglage d'affichage, non enregistré.
+  final Set<String> _collapsed = {};
   Timer? _saveTimer;
   bool _dirty = false;
 
@@ -144,6 +147,7 @@ class _FormEditorScreenState extends State<FormEditorScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _header(),
+                if (_sections.length > 1) _collapseAll(),
                 for (var s = 0; s < _sections.length; s++) ..._section(s),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
@@ -159,6 +163,26 @@ class _FormEditorScreenState extends State<FormEditorScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _collapseAll() {
+    final all = _sections.every((s) => _collapsed.contains(s.id));
+    return Align(
+      alignment: Alignment.centerRight,
+      child: TextButton.icon(
+        icon: Icon(all ? Icons.unfold_more : Icons.unfold_less),
+        label: Text(
+          all ? 'Afficher toutes les sections' : 'Réduire toutes les sections',
+        ),
+        onPressed: () => setState(() {
+          if (all) {
+            _collapsed.clear();
+          } else {
+            _collapsed.addAll(_sections.map((s) => s.id));
+          }
+        }),
       ),
     );
   }
@@ -199,6 +223,8 @@ class _FormEditorScreenState extends State<FormEditorScreen> {
 
   List<Widget> _section(int s) {
     final section = _sections[s];
+    final collapsed = _collapsed.contains(section.id);
+    final count = section.questions.length;
     var number = 0;
     for (var i = 0; i < s; i++) {
       number += _sections[i].questions.length;
@@ -212,25 +238,42 @@ class _FormEditorScreenState extends State<FormEditorScreen> {
           padding: const EdgeInsets.all(12),
           child: Row(
             children: [
+              IconButton(
+                tooltip: collapsed
+                    ? 'Afficher la section'
+                    : 'Réduire la section',
+                icon: Icon(collapsed ? Icons.chevron_right : Icons.expand_more),
+                onPressed: () => setState(() {
+                  if (!_collapsed.remove(section.id)) {
+                    _collapsed.add(section.id);
+                  }
+                }),
+              ),
               Expanded(
                 child: Column(
                   children: [
                     TextFormField(
                       initialValue: section.title,
                       decoration: InputDecoration(
-                        labelText: 'Section ${s + 1}',
+                        labelText: collapsed
+                            ? 'Section ${s + 1} · $count '
+                                  'question${count > 1 ? 's' : ''}'
+                            : 'Section ${s + 1}',
                       ),
                       onChanged: (v) =>
                           _setSection(s, _sections[s].copyWith(title: v)),
                     ),
-                    TextFormField(
-                      initialValue: section.description,
-                      decoration: const InputDecoration(
-                        labelText: 'Description',
+                    if (!collapsed)
+                      TextFormField(
+                        initialValue: section.description,
+                        decoration: const InputDecoration(
+                          labelText: 'Description',
+                        ),
+                        onChanged: (v) => _setSection(
+                          s,
+                          _sections[s].copyWith(description: v),
+                        ),
                       ),
-                      onChanged: (v) =>
-                          _setSection(s, _sections[s].copyWith(description: v)),
-                    ),
                   ],
                 ),
               ),
@@ -258,9 +301,10 @@ class _FormEditorScreenState extends State<FormEditorScreen> {
           ),
         ),
       ),
-      for (var i = 0; i < section.questions.length; i++)
-        _question(s, i, number + i + 1),
-      Align(
+      if (!collapsed)
+        for (var i = 0; i < section.questions.length; i++)
+          _question(s, i, number + i + 1),
+      if (!collapsed) Align(
         alignment: Alignment.centerLeft,
         child: PopupMenuButton<QuestionType>(
           tooltip: 'Ajouter une question',
