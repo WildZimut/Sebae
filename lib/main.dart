@@ -32,18 +32,13 @@ Future<void> main() async {
   // Initialise les données de locale françaises
   await initializeDateFormatting('fr_FR');
 
-  // Services du module Assessment IV : structure (thématiques / questions)
-  // et réponses des utilisateurs. Initialisés avant runApp pour que les
-  // vues du module disposent des données dès leur ouverture.
-  final assessmentStructureService =
-      AssessmentModule.createStructureService();
+  // Services du module Assessment IV : formulaires et réponses, chargés avant
+  // runApp pour que les vues disposent des données dès leur ouverture.
   final assessmentTemplateService = AssessmentModule.createTemplateService();
-  await assessmentStructureService.init();
-  await assessmentTemplateService.init();
   final assessmentUserService = AssessmentModule.createAssessmentService(
-    assessmentStructureService,
     assessmentTemplateService,
   );
+  await assessmentUserService.init();
 
   // Services du module Gestion de Projet
   // Initialisés avant runApp pour que les vues disposent des données dès leur ouverture.
@@ -55,7 +50,6 @@ Future<void> main() async {
       providers: [
         ChangeNotifierProvider(create: (_) => SsdmService()),
         ChangeNotifierProvider(create: (_) => TechnicalProductService()),
-        ChangeNotifierProvider.value(value: assessmentStructureService),
         ChangeNotifierProvider.value(value: assessmentTemplateService),
         ChangeNotifierProvider.value(value: assessmentUserService),
         ChangeNotifierProvider.value(value: projectService),

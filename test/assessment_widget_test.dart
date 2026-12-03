@@ -1,61 +1,99 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:sebae/modules/assessment/assessment_module.dart';
-import 'package:sebae/modules/assessment/services/assessment_structure_service.dart';
-import 'package:sebae/modules/assessment/services/assessment_template_service.dart';
-import 'package:sebae/modules/assessment/services/user_assessment_service.dart';
-import 'package:sebae/modules/assessment/views/assessment_editor.dart';
-import 'package:sebae/modules/assessment/views/assessment_home.dart';
+import 'package:sebae/modules/assessment/index.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+Future<Widget> _app(Widget Function(AssessmentTemplateService) home) async {
+  final templates = AssessmentModule.createTemplateService();
+  final responses = AssessmentModule.createAssessmentService(templates);
+  await responses.init();
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider.value(value: templates),
+      ChangeNotifierProvider.value(value: responses),
+    ],
+    child: MaterialApp(home: home(templates)),
+  );
+}
+
+void _largeScreen(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1600, 1200);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('AssessmentHome est rendue et ouvre l\'éditeur de structure',
-      (tester) async {
-    tester.view.physicalSize = const Size(1600, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    SharedPreferences.setMockInitialValues(<String, Object>{});
-    final structureService = AssessmentModule.createStructureService();
-    final templateService = AssessmentModule.createTemplateService();
-    await structureService.init();
-    await templateService.init();
-    final userService = AssessmentModule.createAssessmentService(
-      structureService,
-      templateService,
-    );
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
-    await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<AssessmentStructureService>.value(
-            value: structureService,
-          ),
-          ChangeNotifierProvider<AssessmentTemplateService>.value(
-            value: templateService,
-          ),
-          ChangeNotifierProvider<UserAssessmentService>.value(
-            value: userService,
+  testWidgets('l’accueil ouvre l’éditeur et une question se déplie', (
+    tester,
+  ) async {
+    _largeScreen(tester);
+    await tester.pumpWidget(await _app((_) => const AssessmentHome()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Assessment IV - Modèle par défaut'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FormEditorScreen), findsOneWidget);
+
+    await tester.tap(find.textContaining('1. Sur quels équipements'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ajouter une option'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tableau prérempli, grille Likert et question obligatoire', (
+    tester,
+  ) async {
+    _largeScreen(tester);
+    final template = AssessmentTemplate(
+      name: 'T',
+      structure: AssessmentStructure(
+        title: 'T',
+        themes: [
+          FormSection(
+            title: 'S',
+            questions: [
+              Question(
+                text: 'Outils',
+                type: QuestionType.table,
+                columns: const [
+                  TableColumn(name: 'Outil', type: QuestionType.text),
+                  TableColumn(name: 'Note', type: QuestionType.scale),
+                ],
+                rows: const [
+                  {'Outil': 'CRM'},
+                  {'Outil': 'Installed Base'},
+                ],
+              ),
+              Question.blank(QuestionType.likert),
+              Question(
+                text: 'Obligatoire ?',
+                type: QuestionType.text,
+                required: true,
+              ),
+            ],
           ),
         ],
-        child: const MaterialApp(home: AssessmentHome()),
       ),
+    );
+    await tester.pumpWidget(
+      await _app((_) => FormFillScreen(template: template, preview: true)),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Assessment IV'), findsWidgets);
+    expect(find.text('CRM'), findsOneWidget);
+    expect(find.text('Installed Base'), findsOneWidget);
+    expect(find.text('Énoncé 1'), findsOneWidget);
 
-    // Le bouton "Gérer la Structure" doit ouvrir l'éditeur sans lever
-    // d'erreur de route (routes non déclarées dans MaterialApp).
-    await tester.tap(find.text('Gérer la Structure'));
+    await tester.ensureVisible(find.text('Envoyer'));
+    await tester.tap(find.text('Envoyer'));
     await tester.pumpAndSettle();
-    expect(find.byType(AssessmentEditor), findsOneWidget);
-
-    // Referme la page pour ne pas laisser de route active après le test.
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    expect(find.text('Cette question est obligatoire.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

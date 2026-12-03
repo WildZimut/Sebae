@@ -1,133 +1,143 @@
-import 'dart:io';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sebae/modules/assessment/models/question_type.dart';
-import 'package:sebae/modules/assessment/services/assessment_structure_service.dart';
+import 'package:sebae/modules/assessment/index.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+Future<(AssessmentTemplateService, UserAssessmentService)> _services() async {
+  final templates = AssessmentModule.createTemplateService();
+  final responses = AssessmentModule.createAssessmentService(templates);
+  await responses.init();
+  return (templates, responses);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('AssessmentStructureService', () {
-    test('charge la structure de référence (10 thèmes, questions par thème)', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
-      final service = AssessmentStructureService();
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
-      // Charge le vrai asset fourni (modèles de questions par thématique).
-      final json = await File(
-        'assets/assessment/assessment_structure.json',
-      ).readAsString();
-      await service.importStructure(json);
+  test('le modèle par défaut est chargé avec ses lignes de tableau', () async {
+    final (templates, _) = await _services();
+    final structure = templates.templates.single.structure;
+    expect(structure.themes.length, 10);
+    final table = structure.allQuestions.firstWhere(
+      (q) => q.type == QuestionType.table && q.rows!.isNotEmpty,
+    );
+    expect(table.rows!.length, 4);
+    expect(table.columns!.last.scaleMax, 10);
+  });
 
-      expect(service.isLoaded, isTrue);
-      final themes = service.getAllThemes();
-      expect(themes.length, 10);
-      expect(themes.first.title, 'Connaissance Technique');
+  test('les réponses de tous types survivent à un rechargement', () async {
+    final (templates, responses) = await _services();
+    final questions = [
+      for (final type in QuestionType.values) Question.blank(type),
+    ];
+    final template = AssessmentTemplate(
+      name: 'Test',
+      structure: AssessmentStructure(
+        title: 'Test',
+        themes: [FormSection(id: 's', title: 'S', questions: questions)],
+      ),
+    );
+    await templates.save(template);
 
-      final totalQuestions =
-          themes.fold<int>(0, (sum, t) => sum + t.questions.length);
-      expect(totalQuestions, greaterThan(0));
+    Answer sample(QuestionType t) => switch (t) {
+      QuestionType.text || QuestionType.date => const TextAnswer('2026-01-02'),
+      QuestionType.number => const NumberAnswer(4.5),
+      QuestionType.boolean => const BooleanAnswer(true),
+      QuestionType.select => const SelectAnswer('Option 1'),
+      QuestionType.multiselect => const MultiSelectAnswer(['Option 1']),
+      QuestionType.checkbox => const CheckboxAnswer(['Option 2']),
+      QuestionType.scale || QuestionType.rating => const ScaleAnswer(3),
+      QuestionType.ranking => const RankingAnswer({'Option 1': 1}),
+      QuestionType.likert => const LikertAnswer({'Énoncé 1': 'Peu'}),
+      QuestionType.table => const TableAnswer([
+        {'Élément': 'CRM'},
+      ]),
+    };
+
+    final response = UserAssessment(userId: 'u', templateId: template.id);
+    for (final q in questions) {
+      response.setAnswer('s', q.id, sample(q.type));
+    }
+    await responses.save(response);
+
+    final (_, reloaded) = await _services();
+    final read = reloaded.get(response.assessmentId)!;
+    for (final q in questions) {
+      expect(read.answers[q.id], sample(q.type), reason: q.type.name);
+    }
+  });
+
+  test('une réponse enregistrée par l’ancienne version est relue', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'user_assessment_u_a': jsonEncode({
+        'userId': 'u',
+        'assessmentId': 'a',
+        'templateId': '',
+        'status': 'completed',
+        'themeResponses': [
+          {
+            'themeId': 'theme_001',
+            'responses': [
+              {
+                'questionId': 'q_001_02',
+                'answer': {'value': 'Variateurs'},
+                'lastModified': '2026-01-01T00:00:00.000',
+              },
+            ],
+          },
+        ],
+      }),
     });
+    final (_, responses) = await _services();
+    expect(
+      responses.get('a')!.answers['q_001_02'],
+      const TextAnswer('Variateurs'),
+    );
+  });
 
-    test('CRUD thèmes : ajouter, modifier, supprimer', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
-      final service = AssessmentStructureService();
-      await service.init();
+  test('notation automatique, manuelle et branchement', () {
+    final yesNo = Question(
+      id: 'a',
+      text: 'A ?',
+      type: QuestionType.boolean,
+      points: 2,
+      correctAnswers: const ['true'],
+    );
+    final why = Question(
+      id: 'b',
+      text: 'Pourquoi ?',
+      type: QuestionType.text,
+      required: true,
+      points: 3,
+      showIfQuestionId: 'a',
+      showIfValues: const ['false'],
+    );
+    final structure = AssessmentStructure(
+      title: 'T',
+      themes: [FormSection(id: 's', title: 'S', questions: [yesNo, why])],
+    );
+    final response = UserAssessment(userId: 'u', templateId: 't')
+      ..setAnswer('s', 'a', const BooleanAnswer(true));
 
-      final theme = await service.addTheme(
-        title: 'Thématique test',
-        description: 'Description test',
-      );
-      expect(service.getTheme(theme.id)?.title, 'Thématique test');
+    expect(Scoring.isVisible(why, structure, response.answers), isFalse);
+    expect(Scoring.total(structure, response).earned, 2);
+    expect(Scoring.total(structure, response).max, 2);
 
-      final updated = await service.updateTheme(
-        theme.id,
-        title: 'Thématique modifiée',
-      );
-      expect(updated.title, 'Thématique modifiée');
+    response.setAnswer('s', 'a', const BooleanAnswer(false));
+    expect(Scoring.isVisible(why, structure, response.answers), isTrue);
+    expect(Scoring.validate(why, null), isNotNull);
+    expect(Scoring.total(structure, response).pending, 1);
 
-      expect(await service.deleteTheme(theme.id), isTrue);
-      expect(service.getTheme(theme.id), isNull);
-    });
+    response.manualScores['b'] = 1.5;
+    expect(Scoring.total(structure, response).earned, 1.5);
+    expect(Scoring.total(structure, response).max, 5);
+  });
 
-    test('CRUD questions avec types de réponse variés', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
-      final service = AssessmentStructureService();
-      await service.init();
-      final theme = await service.addTheme(title: 'Thème Q');
-
-      // Question à choix multiple avec nombre de réponses borné
-      final multi = await service.addQuestion(
-        themeId: theme.id,
-        text: 'Quels services vendez-vous ?',
-        type: QuestionType.multiselect,
-        options: ['Maintenance', 'Audit', 'Formation'],
-        minSelections: 1,
-        maxSelections: 2,
-      );
-      expect(
-        service.getTheme(theme.id)!.questions.single.maxSelections,
-        2,
-      );
-
-      // Liste déroulante (choix unique)
-      await service.addQuestion(
-        themeId: theme.id,
-        text: 'Niveau de confiance',
-        type: QuestionType.select,
-        options: ['Faible', 'Moyen', 'Élevé'],
-      );
-
-      // Texte libre
-      await service.addQuestion(
-        themeId: theme.id,
-        text: 'Commentaires',
-        type: QuestionType.text,
-        required: true,
-      );
-
-      // Nombre
-      await service.addQuestion(
-        themeId: theme.id,
-        text: 'Taux de conversion',
-        type: QuestionType.number,
-        min: 0,
-        max: 100,
-      );
-
-      // Date
-      await service.addQuestion(
-        themeId: theme.id,
-        text: 'Date prévue',
-        type: QuestionType.date,
-      );
-
-      // Notation par étoiles
-      await service.addQuestion(
-        themeId: theme.id,
-        text: 'Niveau de satisfaction',
-        type: QuestionType.rating,
-        min: 1,
-        max: 5,
-      );
-
-      var questions = service.getTheme(theme.id)!.questions;
-      expect(questions.length, 6);
-
-      // Modification : change le type et le max de sélections
-      await service.updateQuestion(
-        questionId: multi.id,
-        maxSelections: 3,
-      );
-      questions = service.getTheme(theme.id)!.questions;
-      expect(
-        questions.firstWhere((q) => q.id == multi.id).type,
-        QuestionType.multiselect,
-      );
-
-      // Suppression
-      await service.deleteQuestion(multi.id);
-      expect(service.getTheme(theme.id)!.questions.length, 5);
-    });
+  test('l’export CSV neutralise les formules', () {
+    expect(Scoring.csv([
+      ['=1+1', '-3'],
+    ]), '﻿"\'=1+1";"-3"');
   });
 }
