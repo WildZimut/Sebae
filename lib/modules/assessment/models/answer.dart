@@ -1,199 +1,121 @@
 import 'package:equatable/equatable.dart';
+
 import 'question_type.dart';
 
-/// Clase de base pour toutes les réponses
-abstract class Answer extends Equatable {
+/// Réponse à une question. Le format JSON est `{"value": ...}`.
+sealed class Answer extends Equatable {
   const Answer();
 
-  /// Convertir en Map pour la sérialisation
-  Map<String, dynamic> toJson();
+  Object? get value;
 
-  /// Créer une Answer depuis un Map
-  static Answer fromJson(Map<String, dynamic> json, QuestionType type) {
-    throw UnimplementedError();
+  Map<String, dynamic> toJson() => {'value': value};
+
+  @override
+  List<Object?> get props => [value];
+
+  /// Décode une réponse. Ne lève jamais : une valeur inattendue est conservée
+  /// telle quelle dans un [RawAnswer] pour ne perdre aucune donnée.
+  static Answer fromJson(Map<String, dynamic> json, QuestionType? type) {
+    final v = json['value'];
+    return switch (type) {
+      QuestionType.text || QuestionType.date when v is String => TextAnswer(v),
+      QuestionType.number when v is num => NumberAnswer(v),
+      QuestionType.boolean when v is bool => BooleanAnswer(v),
+      QuestionType.select when v is String => SelectAnswer(v),
+      QuestionType.multiselect when v is List => MultiSelectAnswer(
+        v.map((e) => '$e').toList(),
+      ),
+      QuestionType.checkbox when v is List => CheckboxAnswer(
+        v.map((e) => '$e').toList(),
+      ),
+      QuestionType.scale || QuestionType.rating when v is num => ScaleAnswer(
+        v.toInt(),
+      ),
+      QuestionType.ranking when v is Map && v.values.every((e) => e is num) =>
+        RankingAnswer({
+          for (final e in v.entries) '${e.key}': (e.value as num).toInt(),
+        }),
+      QuestionType.likert when v is Map => LikertAnswer({
+        for (final e in v.entries) '${e.key}': '${e.value}',
+      }),
+      QuestionType.table when v is List && v.every((e) => e is Map) =>
+        TableAnswer([for (final row in v) Map<String, dynamic>.from(row as Map)]),
+      _ => RawAnswer(v),
+    };
   }
-
-  /// Obtenir la valeur brute de la réponse
-  dynamic get value;
 }
 
-/// Réponse texte
+class RawAnswer extends Answer {
+  @override
+  final Object? value;
+  const RawAnswer(this.value);
+}
+
 class TextAnswer extends Answer {
   @override
   final String value;
-
   const TextAnswer(this.value);
-
-  @override
-  List<Object?> get props => [value];
-
-  @override
-  Map<String, dynamic> toJson() => {'value': value};
-
-  @override
-  String toString() => value;
 }
 
-/// Réponse numérique
 class NumberAnswer extends Answer {
   @override
   final num value;
-
   const NumberAnswer(this.value);
-
-  @override
-  List<Object?> get props => [value];
-
-  @override
-  Map<String, dynamic> toJson() => {'value': value};
-
-  @override
-  String toString() => value.toString();
 }
 
-/// Réponse booléenne
 class BooleanAnswer extends Answer {
   @override
   final bool value;
-
   const BooleanAnswer(this.value);
-
-  @override
-  List<Object?> get props => [value];
-
-  @override
-  Map<String, dynamic> toJson() => {'value': value};
-
-  @override
-  String toString() => value.toString();
 }
 
-/// Réponse à choix unique
 class SelectAnswer extends Answer {
   @override
   final String value;
-
   const SelectAnswer(this.value);
-
-  @override
-  List<Object?> get props => [value];
-
-  @override
-  Map<String, dynamic> toJson() => {'value': value};
-
-  @override
-  String toString() => value;
 }
 
-/// Réponse à sélection multiple
 class MultiSelectAnswer extends Answer {
   @override
   final List<String> value;
-
   const MultiSelectAnswer(this.value);
-
-  @override
-  List<Object?> get props => [value];
-
-  @override
-  Map<String, dynamic> toJson() => {'value': value};
-
-  @override
-  String toString() => value.toString();
 }
 
-/// Réponse cases à cocher (similaire à MultiSelect mais sémantiquement différent)
 class CheckboxAnswer extends Answer {
   @override
   final List<String> value;
-
   const CheckboxAnswer(this.value);
-
-  @override
-  List<Object?> get props => [value];
-
-  @override
-  Map<String, dynamic> toJson() => {'value': value};
-
-  @override
-  String toString() => value.toString();
 }
 
-/// Réponse sur une échelle
 class ScaleAnswer extends Answer {
   @override
   final int value;
-
   const ScaleAnswer(this.value);
-
-  @override
-  List<Object?> get props => [value];
-
-  @override
-  Map<String, dynamic> toJson() => {'value': value};
-
-  @override
-  String toString() => value.toString();
 }
 
-/// Réponse de classement (option -> rang)
+/// Classement : option -> rang (1 = en tête).
 class RankingAnswer extends Answer {
   @override
-  final Map<String, int> value; // option -> rank (1 = most important)
-
+  final Map<String, int> value;
   const RankingAnswer(this.value);
 
-  @override
-  List<Object?> get props => [value];
-
-  @override
-  Map<String, dynamic> toJson() => {'value': value};
-
-  @override
-  String toString() => value.toString();
-
-  /// Obtenir le classement sous forme de liste triée (du plus au moins important)
   List<String> get sortedOptions {
-    final entries = value.entries.toList();
-    entries.sort((a, b) => a.value.compareTo(b.value));
-    return entries.map((e) => e.key).toList();
+    final entries = value.entries.toList()
+      ..sort((a, b) => a.value.compareTo(b.value));
+    return [for (final e in entries) e.key];
   }
 }
 
-/// Réponse tableau (liste de lignes)
+/// Grille Likert : énoncé (ligne) -> colonne choisie.
+class LikertAnswer extends Answer {
+  @override
+  final Map<String, String> value;
+  const LikertAnswer(this.value);
+}
+
+/// Tableau de saisie : une map `nom de colonne -> valeur` par ligne.
 class TableAnswer extends Answer {
   @override
-  final List<Map<String, dynamic>> value; // Chaque Map représente une ligne
-
+  final List<Map<String, dynamic>> value;
   const TableAnswer(this.value);
-
-  @override
-  List<Object?> get props => [value];
-
-  @override
-  Map<String, dynamic> toJson() => {'value': value};
-
-  @override
-  String toString() => value.toString();
-}
-
-/// Fabrique pour créer des Answer depuis JSON
-extension AnswerFactory on Answer {
-  static Answer fromJson(Map<String, dynamic> json, QuestionType type) {
-    final value = json['value'];
-    
-    return switch (type) {
-      QuestionType.text => TextAnswer(value as String),
-      QuestionType.number => NumberAnswer(value as num),
-      QuestionType.boolean => BooleanAnswer(value as bool),
-      QuestionType.select => SelectAnswer(value as String),
-      QuestionType.multiselect => MultiSelectAnswer((value as List).cast<String>()),
-      QuestionType.checkbox => CheckboxAnswer((value as List).cast<String>()),
-      QuestionType.scale => ScaleAnswer(value as int),
-      QuestionType.ranking => RankingAnswer((value as Map).cast<String, int>()),
-      QuestionType.table => TableAnswer((value as List).cast<Map<String, dynamic>>()),
-      QuestionType.date => TextAnswer(value as String),
-      QuestionType.rating => ScaleAnswer(value as int),
-    };
-  }
 }

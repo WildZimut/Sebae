@@ -1,492 +1,293 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../assessment_module.dart';
-import '../services/assessment_structure_service.dart';
-import '../services/user_assessment_service.dart';
+import '../models/assessment_template.dart';
+import '../models/question_type.dart';
+import '../models/user_assessment.dart';
 import '../services/assessment_template_service.dart';
-import 'assessment_editor.dart';
-import 'assessment_form.dart';
-import 'template_manager.dart';
+import '../services/scoring_service.dart';
+import '../services/user_assessment_service.dart';
+import 'file_actions.dart';
+import 'form_editor.dart';
+import 'form_fill.dart';
+import 'review_screen.dart';
+import 'summary_tab.dart';
 
-/// Page principale du module Assessment
-class AssessmentHome extends StatefulWidget {
+/// Accueil du module : formulaires, réponses et synthèse.
+class AssessmentHome extends StatelessWidget {
   const AssessmentHome({super.key});
 
   @override
-  State<AssessmentHome> createState() => _AssessmentHomeState();
+  Widget build(BuildContext context) => const DefaultTabController(
+    length: 3,
+    child: _HomeScaffold(),
+  );
 }
 
-class _AssessmentHomeState extends State<AssessmentHome> {
+class _HomeScaffold extends StatelessWidget {
+  const _HomeScaffold();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text(AssessmentModule.title),
+      bottom: const TabBar(
+        tabs: [
+          Tab(text: 'Formulaires'),
+          Tab(text: 'Réponses'),
+          Tab(text: 'Synthèse'),
+        ],
+      ),
+    ),
+    body: const TabBarView(
+      children: [_FormsTab(), _ResponsesTab(), SummaryTab()],
+    ),
+  );
+}
+
+void _open(BuildContext context, Widget screen) => Navigator.of(
+  context,
+).push(MaterialPageRoute<void>(builder: (_) => screen));
+
+Future<bool> _confirm(BuildContext context, String message) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
+class _FormsTab extends StatelessWidget {
+  const _FormsTab();
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Assessment IV'),
-            const Text(
-              'Gestion des évaluations',
-              style: TextStyle(fontSize: 12),
-            ),
-          ],
-        ),
-      ),
-      body:
-          Consumer3<
-            AssessmentStructureService,
-            UserAssessmentService,
-            AssessmentTemplateService
-          >(
-            builder:
-                (
-                  context,
-                  structureService,
-                  assessmentService,
-                  templateService,
-                  child,
-                ) {
-                  if (structureService.isLoading) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
+    final service = context.watch<AssessmentTemplateService>();
+    final responses = context.watch<UserAssessmentService>().all;
+    final templates = service.templates;
 
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // En-tête
-                        Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(16.0),
-                            child: Column(
-                              children: [
-                                Icon(
-                                  AssessmentModule.icon,
-                                  size: 48,
-                                  color: AssessmentModule.color,
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  AssessmentModule.title,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .headlineSmall,
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  AssessmentModule.description,
-                                  style: Theme.of(context).textTheme.bodyMedium,
-                                  textAlign: TextAlign.center,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-
-                        // Statistiques
-                        if (structureService.isLoaded) ...[
-                          _buildStatsCard(
-                            context,
-                            structureService,
-                            templateService,
-                          ),
-                          const SizedBox(height: 24),
-                        ],
-
-                        // Options principales
-                        const Text(
-                          'Que souhaitez-vous faire ?',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Bouton: Créer un nouvel assessment
-                        ElevatedButton.icon(
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const AssessmentForm(),
-                              ),
-                            );
-                          },
-                          icon: const Icon(Icons.add),
-                          label: const Text('Créer un nouvel Assessment'),
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Bouton: Voir mes assessments
-                        ElevatedButton.icon(
-                          onPressed: () {
-                            // TODO: Naviguer vers la liste des assessments
-                          },
-                          icon: const Icon(Icons.list),
-                          label: const Text('Mes Assessments'),
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Bouton: Créer un nouvel assessment avec sélection de modèle
-                        OutlinedButton.icon(
-                          onPressed: () => _showCreateAssessmentDialog(
-                            context,
-                            assessmentService,
-                            templateService,
-                          ),
-                          icon: const Icon(Icons.add_circle_outline),
-                          label: const Text('Créer avec Modèle'),
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Bouton: Gérer les modèles
-                        OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const TemplateManager(),
-                              ),
-                            );
-                          },
-                          icon: const Icon(Icons.assessment),
-                          label: const Text('Gérer les Modèles'),
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Bouton: Gérer la structure (admin)
-                        OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const AssessmentEditor(),
-                              ),
-                            );
-                          },
-                          icon: const Icon(Icons.edit),
-                          label: const Text('Gérer la Structure'),
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Bouton: Importer depuis JSON
-                        OutlinedButton.icon(
-                          onPressed: () =>
-                              _showImportDialog(context, structureService),
-                          icon: const Icon(Icons.upload),
-                          label: const Text('Importer une Structure'),
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Bouton: Exporter la structure
-                        OutlinedButton.icon(
-                          onPressed: () =>
-                              _showExportDialog(context, structureService),
-                          icon: const Icon(Icons.download),
-                          label: const Text('Exporter la Structure'),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-          ),
-    );
-  }
-
-  /// Construit la carte des statistiques
-  Widget _buildStatsCard(
-    BuildContext context,
-    AssessmentStructureService structureService,
-    AssessmentTemplateService templateService,
-  ) {
-    // Si templateService est disponible et chargé, utiliser ses stats
-    // Sinon, utiliser l'ancien structureService pour la compatibilité
-    final structure = structureService.isLoaded
-        ? structureService.getStructure()
-        : null;
-
-    final templateCount = templateService.templates.length;
-    final totalThemes = templateService.templates.fold(
-      0,
-      (sum, t) => sum + t.themeCount,
-    );
-    final totalQuestions = templateService.templates.fold(
-      0,
-      (sum, t) => sum + t.totalQuestionCount,
-    );
-
-    // Utiliser les stats du template par défaut si disponible
-    final defaultTemplate = templateService.defaultTemplate;
-    final displayThemeCount = defaultTemplate != null
-        ? defaultTemplate.themeCount
-        : (structure?.themeCount ?? totalThemes);
-    final displayQuestionCount = defaultTemplate != null
-        ? defaultTemplate.totalQuestionCount
-        : (structure?.totalQuestionCount ?? totalQuestions);
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Statistiques',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-                if (templateCount > 0) ...[
-                  FilterChip(
-                    label: Text('$templateCount modèles'),
-                    onSelected: (value) {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const TemplateManager(),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                _buildStatItem(
-                  context,
-                  'Thèmes',
-                  '$displayThemeCount',
-                  Icons.category,
-                ),
-                _buildStatItem(
-                  context,
-                  'Questions',
-                  '$displayQuestionCount',
-                  Icons.question_answer,
-                ),
-                _buildStatItem(
-                  context,
-                  'Types',
-                  '${structure?.responseTypes.length ?? 0}',
-                  Icons.list,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Construit un item de statistique
-  Widget _buildStatItem(
-    BuildContext context,
-    String label,
-    String value,
-    IconData icon,
-  ) {
-    return Column(
+    return ListView(
+      padding: const EdgeInsets.all(16),
       children: [
-        Icon(icon, size: 32, color: Theme.of(context).primaryColor),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.bold),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              icon: const Icon(Icons.add),
+              label: const Text('Nouveau formulaire'),
+              onPressed: () async {
+                final template = await service.create('Nouveau formulaire');
+                if (context.mounted) {
+                  _open(context, FormEditorScreen(templateId: template.id));
+                }
+              },
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.upload_file),
+              label: const Text('Importer (JSON)'),
+              onPressed: () => _import(context, service),
+            ),
+          ],
         ),
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 12),
+        for (final t in templates)
+          Card(
+            key: ValueKey(t.id),
+            child: ListTile(
+              leading: Icon(
+                service.defaultTemplateId == t.id
+                    ? Icons.star
+                    : Icons.description_outlined,
+              ),
+              title: Text(t.name),
+              subtitle: Text(
+                '${t.structure.themes.length} sections · '
+                '${t.structure.allQuestions.length} questions · '
+                '${responses.where((r) => r.templateId == t.id && !r.isDraft).length} réponses',
+              ),
+              onTap: () => _open(context, FormEditorScreen(templateId: t.id)),
+              trailing: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  FilledButton.tonalIcon(
+                    icon: const Icon(Icons.play_arrow),
+                    label: const Text('Faire répondre'),
+                    onPressed: t.structure.allQuestions.isEmpty
+                        ? null
+                        : () => _open(context, FormFillScreen(template: t)),
+                  ),
+                  _menu(context, service, t),
+                ],
+              ),
+            ),
+          ),
       ],
     );
   }
 
-  /// Affiche la boîte de dialogue d'import
-  Future<void> _showImportDialog(
+  Widget _menu(
     BuildContext context,
-    AssessmentStructureService structureService,
-  ) async {
-    final jsonController = TextEditingController();
+    AssessmentTemplateService service,
+    AssessmentTemplate t,
+  ) => PopupMenuButton<String>(
+    onSelected: (action) async {
+      switch (action) {
+        case 'edit':
+          _open(context, FormEditorScreen(templateId: t.id));
+        case 'preview':
+          _open(context, FormFillScreen(template: t, preview: true));
+        case 'duplicate':
+          await service.duplicate(t);
+        case 'default':
+          await service.setDefault(t.id);
+        case 'export':
+          await saveTextFile(
+            context,
+            fileName: t.name,
+            extension: 'json',
+            mimeType: 'application/json',
+            content: service.exportJson(t),
+          );
+        case 'delete':
+          final responses = context.read<UserAssessmentService>();
+          if (await _confirm(
+            context,
+            'Supprimer « ${t.name} » ? Les réponses reçues sont conservées.',
+          )) {
+            await responses.deleteTemplate(t.id);
+          }
+      }
+    },
+    itemBuilder: (_) => const [
+      PopupMenuItem(value: 'edit', child: Text('Modifier')),
+      PopupMenuItem(value: 'preview', child: Text('Aperçu')),
+      PopupMenuItem(value: 'duplicate', child: Text('Dupliquer')),
+      PopupMenuItem(value: 'default', child: Text('Définir par défaut')),
+      PopupMenuItem(value: 'export', child: Text('Exporter (JSON)')),
+      PopupMenuItem(value: 'delete', child: Text('Supprimer')),
+    ],
+  );
 
-    return showDialog<void>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Importer une Structure'),
-          content: TextField(
-            controller: jsonController,
-            decoration: const InputDecoration(
-              labelText: 'JSON de la structure',
-              hintText: 'Collez le JSON ici...',
-            ),
-            maxLines: 10,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Annuler'),
-            ),
-            ElevatedButton(
+  Future<void> _import(
+    BuildContext context,
+    AssessmentTemplateService service,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final source = await pickJsonFile();
+      if (source == null) return;
+      final template = await service.importJson(source);
+      messenger.showSnackBar(
+        SnackBar(content: Text('« ${template.name} » importé.')),
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Import impossible : $e')));
+    }
+  }
+}
+
+class _ResponsesTab extends StatelessWidget {
+  const _ResponsesTab();
+
+  @override
+  Widget build(BuildContext context) {
+    final service = context.watch<UserAssessmentService>();
+    final responses = service.all;
+    if (responses.isEmpty) {
+      return const Center(child: Text('Aucune réponse pour le moment.'));
+    }
+    final empty = [
+      for (final r in responses)
+        if (r.isDraft && r.answers.isEmpty) r,
+    ];
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (empty.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              icon: const Icon(Icons.cleaning_services),
+              label: Text('Supprimer les brouillons vides (${empty.length})'),
               onPressed: () async {
-                try {
-                  await structureService.importStructure(jsonController.text);
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Structure importée avec succès !'),
-                      ),
-                    );
-                    Navigator.pop(context);
-                  }
-                } catch (e) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Erreur: ${e.toString()}'),
-                        backgroundColor: Colors.red,
-                      ),
-                    );
+                if (await _confirm(
+                  context,
+                  'Supprimer ${empty.length} brouillons sans réponse ?',
+                )) {
+                  for (final r in empty) {
+                    await service.delete(r);
                   }
                 }
               },
-              child: const Text('Importer'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  /// Affiche la boîte de dialogue d'export
-  Future<void> _showExportDialog(
-    BuildContext context,
-    AssessmentStructureService structureService,
-  ) async {
-    final jsonString = structureService.exportStructure();
-
-    return showDialog<void>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Exporter la Structure'),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: SelectableText(
-              jsonString,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Fermer'),
-            ),
-            ElevatedButton.icon(
-              onPressed: () {
-                // TODO: Copier dans le presse-papier
-                Clipboard.setData(ClipboardData(text: jsonString));
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('JSON copié dans le presse-papier !'),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.copy),
-              label: const Text('Copier'),
-            ),
-          ],
-        );
-      },
+        for (final r in responses) _tile(context, service, r),
+      ],
     );
   }
 
-  /// Affiche le dialogue de création d'assessment avec sélection de modèle
-  Future<void> _showCreateAssessmentDialog(
+  Widget _tile(
     BuildContext context,
-    UserAssessmentService assessmentService,
-    AssessmentTemplateService templateService,
-  ) async {
-    final templates = templateService.getAllTemplates();
-    String? selectedTemplateId = templateService.defaultTemplateId;
-
-    final templateSelected = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: const Text('Créer un nouvel Assessment'),
-              content: SizedBox(
-                height: 360,
-                width: 500,
-                child: templates.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'Aucun modèle disponible. Veuillez créer un modèle d’abord.',
-                          textAlign: TextAlign.center,
-                        ),
-                      )
-                    : ListView.builder(
-                        itemCount: templates.length,
-                        itemBuilder: (context, index) {
-                          final template = templates[index];
-                          final isDefault =
-                              templateService.defaultTemplateId == template.id;
-                          final isSelected = selectedTemplateId == template.id;
-
-                          return ListTile(
-                            leading: isDefault
-                                ? const Icon(Icons.star, color: Colors.amber)
-                                : const Icon(Icons.assessment_outlined),
-                            title: Text(template.name),
-                            subtitle: Text(
-                              '${template.themeCount} thèmes • ${template.totalQuestionCount} questions',
-                            ),
-                            selected: isSelected,
-                            selectedTileColor: Theme.of(context).primaryColor
-                                .withValues(alpha: 0.1),
-                            onTap: () {
-                              setDialogState(() {
-                                selectedTemplateId = template.id;
-                              });
-                            },
-                          );
-                        },
-                      ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Annuler'),
-                ),
-                ElevatedButton.icon(
-                  onPressed: selectedTemplateId == null
-                      ? null
-                      : () => Navigator.pop(dialogContext, selectedTemplateId),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Créer'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-
-    if (templateSelected == null || templateSelected.isEmpty) return;
-
-    final userId = 'user_${DateTime.now().millisecondsSinceEpoch}';
-    await assessmentService.createAssessment(
-      userId: userId,
-      templateId: templateSelected,
-    );
-
-    if (!mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => AssessmentForm(userId: userId)),
+    UserAssessmentService service,
+    UserAssessment r,
+  ) {
+    final structure = service.structureFor(r);
+    final name = r.ivName.isEmpty ? 'Sans nom' : r.ivName;
+    return Card(
+      key: ValueKey(r.assessmentId),
+      child: ListTile(
+        title: Text('$name — ${structure?.title ?? 'Formulaire introuvable'}'),
+        subtitle: Text(
+          [
+            Scoring.formatDate(r.assessmentDate),
+            r.status.label,
+            '${r.answers.length} réponses',
+            if (structure != null && !r.isDraft)
+              scoreText(Scoring.total(structure, r)),
+          ].join(' · '),
+        ),
+        onTap: () => _open(
+          context,
+          r.isDraft
+              ? FormFillScreen(existing: r)
+              : ReviewScreen(response: r),
+        ),
+        trailing: Wrap(
+          children: [
+            IconButton(
+              tooltip: 'Modifier les réponses',
+              icon: const Icon(Icons.edit_note),
+              onPressed: () => _open(context, FormFillScreen(existing: r)),
+            ),
+            IconButton(
+              tooltip: 'Supprimer',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () async {
+                if (await _confirm(
+                  context,
+                  'Supprimer définitivement la réponse de $name ?',
+                )) {
+                  await service.delete(r);
+                }
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

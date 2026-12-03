@@ -492,13 +492,16 @@ class _WuectEasyScreenState extends State<WuectEasyScreen> {
     );
   }
 
+  // ignore: unused_element
   Widget _chartPreview(SimplifiedComparison comparison) {
     final data = [1, 5, 10].map((years) {
       final savingKwh = comparison.savingForYears(years);
+      // ignore: unused_local_variable
       final savingPriceLow = comparison.cumulativeSaving(
         years,
         comparison.electricityPrices.first,
       );
+      // ignore: unused_local_variable
       final savingPriceHigh = comparison.cumulativeSaving(
         years,
         comparison.electricityPrices.last,

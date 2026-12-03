@@ -1,4 +1,3 @@
-// Exporter tous les services du module assessment
-
-export 'assessment_structure_service.dart';
+export 'assessment_template_service.dart';
+export 'scoring_service.dart';
 export 'user_assessment_service.dart';
