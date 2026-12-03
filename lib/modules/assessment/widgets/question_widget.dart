@@ -403,6 +403,7 @@ class _QuestionWidgetState extends State<QuestionWidget> {
   }
 
   /// Champ tableau
+  /// Logique: 1 seule réponse possible par ligne (sauf pour la colonne Commentaires)
   Widget _buildTableField() {
     final initialRows = _currentAnswer is TableAnswer 
         ? (_currentAnswer as TableAnswer).value 
@@ -443,6 +444,28 @@ class _QuestionWidgetState extends State<QuestionWidget> {
       );
     }
 
+    // Séparer les colonnes en deux catégories:
+    // - Colonnes texte (description ou commentaires) : QuestionType.text
+    // - Colonnes d'options (radio buttons) : autres types
+    final textColumns = <TableColumn>[];
+    final optionColumns = <TableColumn>[];
+    
+    for (final column in columns) {
+      if (column.type == QuestionType.text) {
+        textColumns.add(column);
+      } else {
+        optionColumns.add(column);
+      }
+    }
+
+    // Si aucune colonne d'option, considérer toutes les colonnes (sauf la première) comme options
+    if (optionColumns.isEmpty && columns.length > 1) {
+      for (int i = 1; i < columns.length; i++) {
+        optionColumns.add(columns[i]);
+      }
+      textColumns.add(columns[0]);
+    }
+
     // Créer une liste modifiable des lignes
     final rows = List<Map<String, dynamic>>.from(initialRows);
 
@@ -479,33 +502,12 @@ class _QuestionWidgetState extends State<QuestionWidget> {
             final rowIndex = entry.key;
             final row = entry.value;
             
-            return Container(
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.grey),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              margin: const EdgeInsets.only(top: 4),
-              child: Row(
-                children: columns.asMap().entries.map((colEntry) {
-                  final column = colEntry.value;
-                  final cellKey = column.name;
-                  final cellValue = row[cellKey];
-                  
-                  return Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: _buildTableCell(column, cellValue, (newValue) {
-                        setState(() {
-                          row[cellKey] = newValue;
-                          rows[rowIndex] = row;
-                          _currentAnswer = TableAnswer(List.from(rows));
-                          widget.onChanged(_currentAnswer!);
-                        });
-                      }),
-                    ),
-                  );
-                }).toList(),
-              ),
+            return _buildTableRowWithSingleSelection(
+              rowIndex: rowIndex,
+              row: row,
+              rows: rows,
+              textColumns: textColumns,
+              optionColumns: optionColumns,
             );
           }).toList(),
         ),
@@ -533,70 +535,90 @@ class _QuestionWidgetState extends State<QuestionWidget> {
     );
   }
 
-  /// Construit une cellule de tableau en fonction du type de colonne
-  Widget _buildTableCell(
-    TableColumn column,
-    dynamic value,
-    ValueChanged<dynamic> onChanged,
-  ) {
-    switch (column.type) {
-      case QuestionType.text:
-        return TextFormField(
-          initialValue: value as String? ?? '',
-          onChanged: (newValue) => onChanged(newValue),
-          decoration: const InputDecoration(isDense: true),
-        );
-      case QuestionType.number:
-        return TextFormField(
-          initialValue: value?.toString() ?? '',
-          keyboardType: TextInputType.number,
-          onChanged: (newValue) => onChanged(num.tryParse(newValue) ?? 0),
-          decoration: const InputDecoration(isDense: true),
-        );
-      case QuestionType.boolean:
-        return Switch(
-          value: value as bool? ?? false,
-          onChanged: (newValue) => onChanged(newValue),
-        );
-      case QuestionType.select:
-        final options = column.options ?? [];
-        return DropdownButtonFormField<String>(
-          initialValue: value as String?,
-          items: options.map((option) {
-            return DropdownMenuItem<String>(
-              value: option,
-              child: Text(option),
+  /// Construit une ligne de tableau avec sélection unique par ligne
+  Widget _buildTableRowWithSingleSelection({
+    required int rowIndex,
+    required Map<String, dynamic> row,
+    required List<Map<String, dynamic>> rows,
+    required List<TableColumn> textColumns,
+    required List<TableColumn> optionColumns,
+  }) {
+    final allColumns = [...textColumns, ...optionColumns];
+    
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.grey),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      margin: const EdgeInsets.only(top: 4),
+      child: Row(
+        children: allColumns.map((column) {
+          final cellKey = column.name;
+          final cellValue = row[cellKey];
+          
+          if (textColumns.contains(column)) {
+            // Colonne de texte (description ou commentaire)
+            return Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: TextFormField(
+                  initialValue: cellValue?.toString() ?? '',
+                  decoration: InputDecoration(
+                    hintText: column.name.contains('Commentaire') 
+                        ? 'Ajoutez un commentaire...' 
+                        : null,
+                    isDense: true,
+                  ),
+                  onChanged: (newValue) {
+                    setState(() {
+                      row[cellKey] = newValue;
+                      rows[rowIndex] = row;
+                      _currentAnswer = TableAnswer(List.from(rows));
+                      widget.onChanged(_currentAnswer!);
+                    });
+                  },
+                ),
+              ),
             );
-          }).toList(),
-          onChanged: (newValue) => onChanged(newValue),
-          isDense: true,
-        );
-      case QuestionType.checkbox:
-      case QuestionType.multiselect:
-        final options = column.options ?? [];
-        final selectedValues = (value as List<String>?) ?? [];
-        return Column(
-          children: options.map((option) {
-            final isSelected = selectedValues.contains(option);
-            return CheckboxListTile(
-              title: Text(option),
-              value: isSelected,
-              onChanged: (newValue) {
-                if (newValue == true) {
-                  selectedValues.add(option);
-                } else {
-                  selectedValues.remove(option);
-                }
-                onChanged(List.from(selectedValues));
-              },
-              dense: true,
-              contentPadding: EdgeInsets.zero,
+          } else {
+            // Colonne d'option (radio button)
+            // Trouver quelle option est sélectionnée pour cette ligne
+            String? selectedOption;
+            for (final optCol in optionColumns) {
+              if (row[optCol.name] != null) {
+                selectedOption = optCol.name;
+                break;
+              }
+            }
+            
+            return Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Radio<String>(
+                  value: column.name,
+                  groupValue: selectedOption,
+                  onChanged: (value) {
+                    setState(() {
+                      // Désélectionner toutes les options
+                      for (final optCol in optionColumns) {
+                        row[optCol.name] = null;
+                      }
+                      // Sélectionner la nouvelle option
+                      if (value != null) {
+                        row[value] = true;
+                      }
+                      rows[rowIndex] = row;
+                      _currentAnswer = TableAnswer(List.from(rows));
+                      widget.onChanged(_currentAnswer!);
+                    });
+                  },
+                ),
+              ),
             );
-          }).toList(),
-        );
-      default:
-        return Text(value?.toString() ?? '');
-    }
+          }
+        }).toList(),
+      ),
+    );
   }
 
   /// Champ de date
