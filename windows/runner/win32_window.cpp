@@ -150,7 +150,9 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  // Ouverture directement agrandie : SW_SHOWNORMAL annulait l'agrandissement
+  // au moment de l'affichage de la premiere image.
+  return ShowWindow(window_handle_, SW_SHOWMAXIMIZED);
 }
 
 // static
