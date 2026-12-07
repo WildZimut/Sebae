@@ -10,14 +10,23 @@ Les tags doivent être écrits exactement avec la forme `{{TAG}}`.
 - `{{SYSTEM_NAME_1}}`
 - `{{SYSTEM_POWER_1}}`
 - `{{SYSTEM_HOUR_1}}`
+- `{{SYSTEM_FLOW_RATE_1}}`
 - `{{SYSTEM_NAME_2}}`
 - `{{SYSTEM_POWER_2}}`
 - `{{SYSTEM_HOUR_2}}`
+- `{{SYSTEM_FLOW_RATE_2}}`
 - `{{POWER_DIFFERENCE}}`
 - `{{POWER_REDUCTION_PERCENT}}`
 - `{{ANNUAL_CONSUMPTION_1}}`
 - `{{ANNUAL_CONSUMPTION_2}}`
 - `{{ANNUAL_SAVING_KWH}}`
+
+## Puissance spécifique
+
+- `{{SPECIFIC_POWER_1}}` — Puissance spécifique du système 1 en kWh/m³
+- `{{SPECIFIC_POWER_2}}` — Puissance spécifique du système 2 en kWh/m³
+- `{{SPECIFIC_POWER_DIFFERENCE}}` — Différence de puissance spécifique
+- `{{SPECIFIC_POWER_REDUCTION_PERCENT}}` — Pourcentage de réduction de puissance spécifique
 
 ## Prix de l’électricité
 

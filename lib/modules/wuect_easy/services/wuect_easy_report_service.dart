@@ -195,8 +195,10 @@ class WuectEasyReportService {
 
   static String _kw(double value) => '${_number(value, decimals: 0)} kW';
   static String _kwh(double value) => '${_number(value, decimals: 0)} kWh';
+  static String _m3h(double value) => '${_number(value, decimals: 0)} m³/h';
   static String _hours(double value) => '${_number(value, decimals: 0)} h/an';
   static String _eur(double value) => '${_number(value, decimals: 0)} €';
+  static String _kwhPerM3(double value) => '${_number(value, decimals: 2)} kWh/m³';
 
   static String _number(double value, {int decimals = 1}) {
     if (decimals == 0) {
@@ -243,12 +245,19 @@ class WuectEasyReportService {
       'SYSTEM_NAME_1': c.systemName1,
       'SYSTEM_POWER_1': _kw(c.systemPower1),
       'SYSTEM_HOUR_1': '${_number(c.systemHours1, decimals: 0)} h/an',
+      'SYSTEM_FLOW_RATE_1': _m3h(c.systemFlowRate1),
       'SYSTEM_NAME_2': c.systemName2,
       'SYSTEM_POWER_2': _kw(c.systemPower2),
       'SYSTEM_HOUR_2': '${_number(c.systemHours2, decimals: 0)} h/an',
+      'SYSTEM_FLOW_RATE_2': _m3h(c.systemFlowRate2),
       'POWER_DIFFERENCE': _kw(c.systemPower1 - c.systemPower2),
       'POWER_REDUCTION_PERCENT':
           '${c.powerReductionPercent.toStringAsFixed(1).replaceAll('.', ',')} %',
+      'SPECIFIC_POWER_1': _kwhPerM3(c.specificPower1),
+      'SPECIFIC_POWER_2': _kwhPerM3(c.specificPower2),
+      'SPECIFIC_POWER_DIFFERENCE': _kwhPerM3(c.specificPowerDifference),
+      'SPECIFIC_POWER_REDUCTION_PERCENT':
+          '${c.specificPowerReductionPercent.toStringAsFixed(1).replaceAll('.', ',')} %',
       'ANNUAL_CONSUMPTION_1': kwh(c.annualConsumption1),
       'ANNUAL_CONSUMPTION_2': kwh(c.annualConsumption2),
       'ANNUAL_SAVING_KWH': kwh(c.annualSavingConsumption),

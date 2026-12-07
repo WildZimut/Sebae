@@ -6,9 +6,11 @@ class SimplifiedComparison {
   final String systemName1;
   final double systemPower1;
   final double systemHours1;
+  final double systemFlowRate1;
   final String systemName2;
   final double systemPower2;
   final double systemHours2;
+  final double systemFlowRate2;
   final List<double> electricityPrices;
 
   const SimplifiedComparison({
@@ -19,9 +21,11 @@ class SimplifiedComparison {
     required this.systemName1,
     required this.systemPower1,
     required this.systemHours1,
+    required this.systemFlowRate1,
     required this.systemName2,
     required this.systemPower2,
     required this.systemHours2,
+    required this.systemFlowRate2,
     required this.electricityPrices,
   });
 
@@ -33,6 +37,23 @@ class SimplifiedComparison {
   double get powerReductionPercent => systemPower1 == 0
       ? 0.0
       : ((systemPower1 - systemPower2) / systemPower1 * 100).clamp(
+          0.0,
+          double.infinity,
+        );
+
+  double get specificPower1 => systemFlowRate1 == 0
+      ? 0.0
+      : systemPower1 / systemFlowRate1;
+
+  double get specificPower2 => systemFlowRate2 == 0
+      ? 0.0
+      : systemPower2 / systemFlowRate2;
+
+  double get specificPowerDifference => specificPower1 - specificPower2;
+
+  double get specificPowerReductionPercent => specificPower1 == 0
+      ? 0.0
+      : ((specificPower1 - specificPower2) / specificPower1 * 100).clamp(
           0.0,
           double.infinity,
         );
@@ -66,9 +87,11 @@ class SimplifiedComparison {
     'systemName1': systemName1,
     'systemPower1': systemPower1,
     'systemHours1': systemHours1,
+    'systemFlowRate1': systemFlowRate1,
     'systemName2': systemName2,
     'systemPower2': systemPower2,
     'systemHours2': systemHours2,
+    'systemFlowRate2': systemFlowRate2,
     'electricityPrices': electricityPrices,
   };
 
@@ -90,9 +113,11 @@ class SimplifiedComparison {
       systemName1: (map['systemName1'] ?? '').toString(),
       systemPower1: (map['systemPower1'] as num?)?.toDouble() ?? 0,
       systemHours1: (map['systemHours1'] as num?)?.toDouble() ?? 1000,
+      systemFlowRate1: (map['systemFlowRate1'] as num?)?.toDouble() ?? 0,
       systemName2: (map['systemName2'] ?? '').toString(),
       systemPower2: (map['systemPower2'] as num?)?.toDouble() ?? 0,
       systemHours2: (map['systemHours2'] as num?)?.toDouble() ?? 1000,
+      systemFlowRate2: (map['systemFlowRate2'] as num?)?.toDouble() ?? 0,
       electricityPrices: prices.length >= 3 ? prices : const [0.10, 0.13, 0.15],
     );
   }
@@ -105,9 +130,11 @@ class SimplifiedComparison {
     Object? systemName1 = _sentinel,
     Object? systemPower1 = _sentinel,
     Object? systemHours1 = _sentinel,
+    Object? systemFlowRate1 = _sentinel,
     Object? systemName2 = _sentinel,
     Object? systemPower2 = _sentinel,
     Object? systemHours2 = _sentinel,
+    Object? systemFlowRate2 = _sentinel,
     Object? electricityPrices = _sentinel,
   }) {
     return SimplifiedComparison(
@@ -130,6 +157,9 @@ class SimplifiedComparison {
       systemHours1: systemHours1 == _sentinel
           ? this.systemHours1
           : systemHours1 as double,
+      systemFlowRate1: systemFlowRate1 == _sentinel
+          ? this.systemFlowRate1
+          : systemFlowRate1 as double,
       systemName2: systemName2 == _sentinel
           ? this.systemName2
           : systemName2 as String,
@@ -139,6 +169,9 @@ class SimplifiedComparison {
       systemHours2: systemHours2 == _sentinel
           ? this.systemHours2
           : systemHours2 as double,
+      systemFlowRate2: systemFlowRate2 == _sentinel
+          ? this.systemFlowRate2
+          : systemFlowRate2 as double,
       electricityPrices: electricityPrices == _sentinel
           ? this.electricityPrices
           : electricityPrices as List<double>,

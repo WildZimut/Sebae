@@ -28,9 +28,11 @@ class _WuectEasyScreenState extends State<WuectEasyScreen> {
   final _systemName1Controller = TextEditingController();
   final _systemPower1Controller = TextEditingController();
   final _systemHours1Controller = TextEditingController(text: '1000');
+  final _systemFlowRate1Controller = TextEditingController();
   final _systemName2Controller = TextEditingController();
   final _systemPower2Controller = TextEditingController();
   final _systemHours2Controller = TextEditingController(text: '1000');
+  final _systemFlowRate2Controller = TextEditingController();
   final _price1Controller = TextEditingController(text: '0,10');
   final _price2Controller = TextEditingController(text: '0,13');
   final _price3Controller = TextEditingController(text: '0,15');
@@ -51,9 +53,11 @@ class _WuectEasyScreenState extends State<WuectEasyScreen> {
       _systemName1Controller.text = study.systemName1;
       _systemPower1Controller.text = _formatInput(study.systemPower1);
       _systemHours1Controller.text = _formatInput(study.systemHours1);
+      _systemFlowRate1Controller.text = _formatInput(study.systemFlowRate1);
       _systemName2Controller.text = study.systemName2;
       _systemPower2Controller.text = _formatInput(study.systemPower2);
       _systemHours2Controller.text = _formatInput(study.systemHours2);
+      _systemFlowRate2Controller.text = _formatInput(study.systemFlowRate2);
       if (study.electricityPrices.length >= 3) {
         _price1Controller.text = _formatInput(study.electricityPrices[0]);
         _price2Controller.text = _formatInput(study.electricityPrices[1]);
@@ -69,9 +73,11 @@ class _WuectEasyScreenState extends State<WuectEasyScreen> {
       _systemName1Controller,
       _systemPower1Controller,
       _systemHours1Controller,
+      _systemFlowRate1Controller,
       _systemName2Controller,
       _systemPower2Controller,
       _systemHours2Controller,
+      _systemFlowRate2Controller,
       _price1Controller,
       _price2Controller,
       _price3Controller,
@@ -96,16 +102,20 @@ class _WuectEasyScreenState extends State<WuectEasyScreen> {
   SimplifiedComparison? _buildComparison() {
     final power1 = _parseNumber(_systemPower1Controller.text);
     final hours1 = _parseNumber(_systemHours1Controller.text);
+    final flowRate1 = _parseNumber(_systemFlowRate1Controller.text);
     final power2 = _parseNumber(_systemPower2Controller.text);
     final hours2 = _parseNumber(_systemHours2Controller.text);
+    final flowRate2 = _parseNumber(_systemFlowRate2Controller.text);
     final price1 = _parseNumber(_price1Controller.text);
     final price2 = _parseNumber(_price2Controller.text);
     final price3 = _parseNumber(_price3Controller.text);
 
     if (power1 == null ||
         hours1 == null ||
+        flowRate1 == null ||
         power2 == null ||
         hours2 == null ||
+        flowRate2 == null ||
         price1 == null ||
         price2 == null ||
         price3 == null) {
@@ -119,9 +129,11 @@ class _WuectEasyScreenState extends State<WuectEasyScreen> {
       systemName1: _systemName1Controller.text.trim(),
       systemPower1: power1,
       systemHours1: hours1,
+      systemFlowRate1: flowRate1,
       systemName2: _systemName2Controller.text.trim(),
       systemPower2: power2,
       systemHours2: hours2,
+      systemFlowRate2: flowRate2,
       electricityPrices: [price1, price2, price3],
     );
   }
@@ -428,6 +440,172 @@ class _WuectEasyScreenState extends State<WuectEasyScreen> {
     );
   }
 
+  Widget _buildSpecificPowerChart(SimplifiedComparison comparison) {
+    final spots = [
+      FlSpot(1, comparison.specificPower1),
+      FlSpot(2, comparison.specificPower2),
+    ];
+    final maxY = [comparison.specificPower1, comparison.specificPower2]
+        .reduce((first, second) => first > second ? first : second);
+    final yMax = maxY == 0 ? 1.0 : maxY * 1.2;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Puissance spécifique (kWh/m³)',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 16,
+              runSpacing: 8,
+              children: [
+                _chartLegend(
+                  Theme.of(context).colorScheme.primary,
+                  comparison.systemName1,
+                ),
+                _chartLegend(
+                  Theme.of(context).colorScheme.tertiary,
+                  comparison.systemName2,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 320,
+              child: BarChart(
+                BarChartData(
+                  alignment: BarChartAlignment.spaceAround,
+                  maxY: yMax,
+                  minY: 0,
+                  barGroups: [
+                    BarChartGroupData(
+                      x: 1,
+                      barRods: [
+                        BarChartRodData(
+                          toY: comparison.specificPower1,
+                          color: Theme.of(context).colorScheme.primary,
+                          width: 24,
+                          borderRadius: BorderRadius.circular(4),
+                          backDrawRodData: BackgroundBarChartRodData(
+                            show: true,
+                            toY: yMax,
+                            color: Theme.of(context).colorScheme.primary
+                                .withValues(alpha: 0.1),
+                          ),
+                        ),
+                      ],
+                      showingTooltipIndicators: [0],
+                    ),
+                    BarChartGroupData(
+                      x: 2,
+                      barRods: [
+                        BarChartRodData(
+                          toY: comparison.specificPower2,
+                          color: Theme.of(context).colorScheme.tertiary,
+                          width: 24,
+                          borderRadius: BorderRadius.circular(4),
+                          backDrawRodData: BackgroundBarChartRodData(
+                            show: true,
+                            toY: yMax,
+                            color: Theme.of(context).colorScheme.tertiary
+                                .withValues(alpha: 0.1),
+                          ),
+                        ),
+                      ],
+                      showingTooltipIndicators: [0],
+                    ),
+                  ],
+                  titlesData: FlTitlesData(
+                    topTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    rightTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    leftTitles: AxisTitles(
+                      axisNameWidget: const Text('kWh/m³'),
+                      axisNameSize: 24,
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 56,
+                        interval: yMax / 5,
+                        getTitlesWidget: (value, meta) => Text(
+                          value.toStringAsFixed(2).replaceAll('.', ','),
+                          style: const TextStyle(fontSize: 10),
+                        ),
+                      ),
+                    ),
+                    bottomTitles: AxisTitles(
+                      axisNameSize: 24,
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 34,
+                        getTitlesWidget: (value, meta) {
+                          final index = value.toInt();
+                          if (index == 1) {
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(
+                                comparison.systemName1,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            );
+                          } else if (index == 2) {
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(
+                                comparison.systemName2,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            );
+                          }
+                          return const SizedBox.shrink();
+                        },
+                      ),
+                    ),
+                  ),
+                  gridData: const FlGridData(
+                    show: true,
+                    drawVerticalLine: false,
+                  ),
+                  borderData: FlBorderData(show: false),
+                  barTouchData: BarTouchData(
+                    enabled: true,
+                    touchTooltipData: BarTouchTooltipData(
+                      getTooltipColor: (_) => Colors.black87,
+                      getTooltipItem: (
+                        group,
+                        groupIndex,
+                        rod,
+                        rodIndex,
+                      ) {
+                        final systemName = group.x == 1
+                            ? comparison.systemName1
+                            : comparison.systemName2;
+                        final specificPower = group.x == 1
+                            ? comparison.specificPower1
+                            : comparison.specificPower2;
+                        return BarTooltipItem(
+                          '$systemName\n${specificPower.toStringAsFixed(2).replaceAll('.', ',')} kWh/m³',
+                          const TextStyle(color: Colors.white),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _preview(SimplifiedComparison comparison) {
     final rows = [1, 5, 10].map((years) {
       final firstPrice = comparison.electricityPrices.first;
@@ -462,14 +640,24 @@ class _WuectEasyScreenState extends State<WuectEasyScreen> {
             ),
             const SizedBox(height: 12),
             Text(
-              '${comparison.systemName1} : ${_formatNumber(comparison.systemPower1)} kW',
+              '${comparison.systemName1} : ${_formatNumber(comparison.systemPower1)} kW - ${_formatNumber(comparison.systemFlowRate1)} m³/h',
             ),
             Text(
-              '${comparison.systemName2} : ${_formatNumber(comparison.systemPower2)} kW',
+              '${comparison.systemName2} : ${_formatNumber(comparison.systemPower2)} kW - ${_formatNumber(comparison.systemFlowRate2)} m³/h',
             ),
             Text(
               'Économie de puissance : ${_formatNumber(comparison.systemPower1 - comparison.systemPower2)} kW (${comparison.powerReductionPercent.toStringAsFixed(1).replaceAll('.', ',')} %)',
             ),
+            Text(
+              'Puissance spécifique ${comparison.systemName1} : ${comparison.specificPower1.toStringAsFixed(2).replaceAll('.', ',')} kWh/m³',
+            ),
+            Text(
+              'Puissance spécifique ${comparison.systemName2} : ${comparison.specificPower2.toStringAsFixed(2).replaceAll('.', ',')} kWh/m³',
+            ),
+            if (comparison.systemFlowRate1 > 0 && comparison.systemFlowRate2 > 0)
+              Text(
+                'Réduction puissance spécifique : ${comparison.specificPowerReductionPercent.toStringAsFixed(1).replaceAll('.', ',')} %',
+              ),
             Text(
               'Gain énergétique annuel : ${_formatNumber(comparison.annualSavingConsumption)} kWh',
             ),
@@ -631,6 +819,12 @@ class _WuectEasyScreenState extends State<WuectEasyScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+              _numberField(
+                controller: _systemFlowRate1Controller,
+                label: 'Débit du système 1',
+                suffix: 'm³/h',
+              ),
               const SizedBox(height: 16),
               Text(
                 'Second système',
@@ -666,6 +860,12 @@ class _WuectEasyScreenState extends State<WuectEasyScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+              _numberField(
+                controller: _systemFlowRate2Controller,
+                label: 'Débit du système 2',
+                suffix: 'm³/h',
+              ),
               const SizedBox(height: 16),
               Text(
                 'Prix de l’électricité',
@@ -694,6 +894,8 @@ class _WuectEasyScreenState extends State<WuectEasyScreen> {
               if (comparison != null) _preview(comparison),
               const SizedBox(height: 16),
               if (comparison != null) _buildEnergyComparisonChart(comparison),
+              const SizedBox(height: 16),
+              if (comparison != null) _buildSpecificPowerChart(comparison),
               const SizedBox(height: 16),
               ElevatedButton.icon(
                 onPressed: _exportDocx,
