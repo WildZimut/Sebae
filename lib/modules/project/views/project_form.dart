@@ -590,7 +590,7 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
                       const Text('Statut'),
                       const SizedBox(height: 4),
                       DropdownButtonFormField<ProjectStatus>(
-                        value: _selectedStatus,
+                        initialValue: _selectedStatus,
                         items: ProjectStatus.values.map((status) {
                           return DropdownMenuItem(
                             value: status,
@@ -617,7 +617,7 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
                       const Text('Priorité'),
                       const SizedBox(height: 4),
                       DropdownButtonFormField<ProjectPriority>(
-                        value: _selectedPriority,
+                        initialValue: _selectedPriority,
                         items: ProjectPriority.values.map((priority) {
                           return DropdownMenuItem(
                             value: priority,

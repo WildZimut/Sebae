@@ -234,9 +234,7 @@ class FileStorageService {
     String? targetSubfolder = subfolder ?? document.subfolder;
     
     // Si aucune catégorie, utiliser un dossier par défaut
-    if (targetSubfolder == null) {
-      targetSubfolder = '06 - Dossiers Techniques & Quotation';
-    }
+    targetSubfolder ??= '06 - Dossiers Techniques & Quotation';
     
     // Obtenir le chemin du sous-dossier
     String folderPath;

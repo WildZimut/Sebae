@@ -2,7 +2,7 @@
 //
 // Ce fichier exporte tous les composants du module pour une importation simplifiée.
 
-library project;
+library;
 
 export 'project_module.dart';
 export 'models/index.dart';

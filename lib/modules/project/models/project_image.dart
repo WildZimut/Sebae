@@ -198,5 +198,5 @@ class ProjectImage extends Equatable {
   }
 
   @override
-  String toString() => 'ProjectImage($name, $mimeType, ${displaySize})';
+  String toString() => 'ProjectImage($name, $mimeType, $displaySize)';
 }
