@@ -8,6 +8,19 @@ import '../models/gantt_task.dart';
 import '../models/project_image.dart';
 import '../models/project_document.dart';
 
+/// Hive restitue les `Map` lues sur disque en `Map<dynamic, dynamic>`, y
+/// compris les maps imbriquées : on les reconvertit avant `fromJson`.
+Map<String, dynamic> _json(Object? value) =>
+    Map<String, dynamic>.from(_deep(value) as Map);
+
+Object? _deep(Object? value) {
+  if (value is Map) {
+    return {for (final e in value.entries) '${e.key}': _deep(e.value)};
+  }
+  if (value is List) return [for (final e in value) _deep(e)];
+  return value;
+}
+
 /// Adaptateur Hive pour ProjectIdentification
 class ProjectIdentificationAdapter extends TypeAdapter<ProjectIdentification> {
   @override
@@ -19,7 +32,7 @@ class ProjectIdentificationAdapter extends TypeAdapter<ProjectIdentification> {
     final fields = <int, dynamic>{
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
-    return ProjectIdentification.fromJson(fields[0] as Map<String, dynamic>);
+    return ProjectIdentification.fromJson(_json(fields[0]));
   }
 
   @override
@@ -52,7 +65,7 @@ class ProjectDocumentAdapter extends TypeAdapter<ProjectDocument> {
     final fields = <int, dynamic>{
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
-    return ProjectDocument.fromJson(fields[0] as Map<String, dynamic>);
+    return ProjectDocument.fromJson(_json(fields[0]));
   }
 
   @override
@@ -85,7 +98,7 @@ class ProjectImageAdapter extends TypeAdapter<ProjectImage> {
     final fields = <int, dynamic>{
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
-    return ProjectImage.fromJson(fields[0] as Map<String, dynamic>);
+    return ProjectImage.fromJson(_json(fields[0]));
   }
 
   @override
@@ -118,7 +131,7 @@ class GanttTaskAdapter extends TypeAdapter<GanttTask> {
     final fields = <int, dynamic>{
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
-    return GanttTask.fromJson(fields[0] as Map<String, dynamic>);
+    return GanttTask.fromJson(_json(fields[0]));
   }
 
   @override
@@ -151,7 +164,7 @@ class PricingItemAdapter extends TypeAdapter<PricingItem> {
     final fields = <int, dynamic>{
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
-    return PricingItem.fromJson(fields[0] as Map<String, dynamic>);
+    return PricingItem.fromJson(_json(fields[0]));
   }
 
   @override
@@ -184,7 +197,7 @@ class PricingProposalAdapter extends TypeAdapter<PricingProposal> {
     final fields = <int, dynamic>{
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
-    return PricingProposal.fromJson(fields[0] as Map<String, dynamic>);
+    return PricingProposal.fromJson(_json(fields[0]));
   }
 
   @override
@@ -217,7 +230,7 @@ class ProposedSolutionAdapter extends TypeAdapter<ProposedSolution> {
     final fields = <int, dynamic>{
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
-    return ProposedSolution.fromJson(fields[0] as Map<String, dynamic>);
+    return ProposedSolution.fromJson(_json(fields[0]));
   }
 
   @override
@@ -250,7 +263,7 @@ class SiteSurveyAdapter extends TypeAdapter<SiteSurvey> {
     final fields = <int, dynamic>{
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
-    return SiteSurvey.fromJson(fields[0] as Map<String, dynamic>);
+    return SiteSurvey.fromJson(_json(fields[0]));
   }
 
   @override
@@ -283,7 +296,7 @@ class ProjectAdapter extends TypeAdapter<Project> {
     final fields = <int, dynamic>{
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
-    return Project.fromJson(fields[0] as Map<String, dynamic>);
+    return Project.fromJson(_json(fields[0]));
   }
 
   @override

@@ -35,7 +35,11 @@ void main() {
 
   tearDown(() async {
     await Hive.close();
-    await _dir.delete(recursive: true);
+    try {
+      await _dir.delete(recursive: true);
+    } on FileSystemException {
+      // Dossier temporaire : sans importance.
+    }
   });
 
   test('un projet créé a un identifiant et une date, et survit au rechargement',
