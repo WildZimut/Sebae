@@ -166,6 +166,11 @@ class _ProjectDetailState extends State<ProjectDetail> {
           ),
           actions: [
             IconButton(
+              tooltip: 'Historique des statuts',
+              icon: const Icon(Icons.history),
+              onPressed: _showStatusHistory,
+            ),
+            IconButton(
               tooltip: 'Exporter la fiche en PDF',
               icon: const Icon(Icons.picture_as_pdf),
               onPressed: () => exportProjectPdf(context, _project!),
@@ -1202,6 +1207,53 @@ class _ProjectDetailState extends State<ProjectDetail> {
 
   /// Affiche le dialogue de suppression. Les fichiers du projet sur le disque
   /// ne sont supprimés que si l'utilisateur le demande.
+  /// Affiche l'historique des statuts et les dates réelles
+  void _showStatusHistory() {
+    final p = _project;
+    if (p == null) return;
+    String fmt(DateTime? x) => x == null
+        ? '—'
+        : '${x.day.toString().padLeft(2, '0')}/${x.month.toString().padLeft(2, '0')}/${x.year}';
+    final history = (p.statusHistory ?? const <StatusChange>[]).reversed.toList();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Historique des statuts'),
+        content: SizedBox(
+          width: 380,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Début prévu : ${fmt(p.startDate)} · réel : ${fmt(p.actualStartDate)}'),
+              Text('Fin prévue : ${fmt(p.endDate)} · réelle : ${fmt(p.actualEndDate)}'),
+              const Divider(),
+              if (history.isEmpty) const Text('Aucun changement enregistré.'),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final h in history)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.circle, size: 12, color: Color(h.status.colorValue)),
+                        title: Text(ProjectStatusExtension(h.status).name),
+                        subtitle: Text(fmt(h.date)),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fermer')),
+        ],
+      ),
+    );
+  }
+
   Future<void> _showDeleteDialog() async {
     final project = _project;
     if (project == null || project.id == null) return;
