@@ -1,3 +1,4 @@
+import 'project_pdf.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as path;
 import '../project_module.dart';
@@ -123,7 +124,7 @@ class _ProjectDetailState extends State<ProjectDetail> {
     setState(() => _project = updatedProject);
     
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Statut mis à jour: ${newStatus.name}')),
+      SnackBar(content: Text('Statut mis à jour: ${ProjectStatusExtension(newStatus).name}')),
     );
   }
 
@@ -138,7 +139,7 @@ class _ProjectDetailState extends State<ProjectDetail> {
     setState(() => _project = updatedProject);
     
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Priorité mise à jour: ${newPriority.name}')),
+      SnackBar(content: Text('Priorité mise à jour: ${ProjectPriorityExtension(newPriority).name}')),
     );
   }
 
@@ -164,6 +165,11 @@ class _ProjectDetailState extends State<ProjectDetail> {
             ],
           ),
           actions: [
+            IconButton(
+              tooltip: 'Exporter la fiche en PDF',
+              icon: const Icon(Icons.picture_as_pdf),
+              onPressed: () => exportProjectPdf(context, _project!),
+            ),
             // Statut
             PopupMenuButton<ProjectStatus>(
               tooltip: 'Changer le statut',
@@ -176,7 +182,7 @@ class _ProjectDetailState extends State<ProjectDetail> {
                     children: [
                       Icon(_getStatusIcon(status), size: 18, color: Color(status.colorValue)),
                       const SizedBox(width: 8),
-                      Text(status.name),
+                      Text(ProjectStatusExtension(status).name),
                     ],
                   ),
                 );
@@ -200,7 +206,7 @@ class _ProjectDetailState extends State<ProjectDetail> {
                         color: Color(priority.colorValue),
                       ),
                       const SizedBox(width: 8),
-                      Text(priority.name),
+                      Text(ProjectPriorityExtension(priority).name),
                     ],
                   ),
                 );
@@ -325,14 +331,14 @@ class _ProjectDetailState extends State<ProjectDetail> {
                       children: [
                         if (project.status != null) ...[
                           Chip(
-                            label: Text(project.status!.name),
+                            label: Text(ProjectStatusExtension(project.status!).name),
                             backgroundColor: Color(project.status!.colorValue),
                             labelStyle: const TextStyle(color: Colors.white),
                           ),
                         ],
                         if (project.priority != null) ...[
                           Chip(
-                            label: Text(project.priority!.name),
+                            label: Text(ProjectPriorityExtension(project.priority!).name),
                             backgroundColor: Color(project.priority!.colorValue),
                             labelStyle: const TextStyle(color: Colors.white),
                           ),
@@ -1194,52 +1200,72 @@ class _ProjectDetailState extends State<ProjectDetail> {
     ).then((_) => _loadProject());
   }
 
-  /// Affiche le dialogue de suppression
-  void _showDeleteDialog() {
-    showDialog<bool>(
+  /// Affiche le dialogue de suppression. Les fichiers du projet sur le disque
+  /// ne sont supprimés que si l'utilisateur le demande.
+  Future<void> _showDeleteDialog() async {
+    final project = _project;
+    if (project == null || project.id == null) return;
+    final root = project.folderPaths?['root'];
+    var deleteFiles = false;
+
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) {
-        return AlertDialog(
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
           title: const Text('Supprimer le projet'),
-          content: Text(
-            'Êtes-vous sûr de vouloir supprimer le projet "${_project!.affairName}" ? Cette action est irréversible.',
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Supprimer le projet "${project.affairName}" ? '
+                'Cette action est irréversible.',
+              ),
+              if (root != null && root.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: deleteFiles,
+                  onChanged: (v) => setDialogState(() => deleteFiles = v ?? false),
+                  title: const Text('Supprimer aussi le dossier et ses fichiers'),
+                  subtitle: Text(root),
+                ),
+              ],
+            ],
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context, false),
+              onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('Annuler'),
             ),
             ElevatedButton(
-              onPressed: () => Navigator.pop(context, true),
+              onPressed: () => Navigator.pop(dialogContext, true),
               style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
               child: const Text('Supprimer', style: TextStyle(color: Colors.white)),
             ),
           ],
-        );
-      },
-    ).then((confirmed) async {
-      if (confirmed == true && _project != null) {
-        final success = await _projectService.deleteProject(_project!.id!);
-        
-        if (!mounted) return;
-        if (success) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Projet supprimé avec succès'),
-              backgroundColor: Colors.green,
-            ),
-          );
-          Navigator.pop(context);
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Erreur lors de la suppression du projet'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-      }
-    });
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final success = await _projectService.deleteProject(
+      project.id!,
+      deleteFiles: deleteFiles,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(success
+            ? (deleteFiles
+                ? 'Projet et fichiers supprimés'
+                : 'Projet supprimé, fichiers conservés')
+            : 'Erreur lors de la suppression du projet'),
+        backgroundColor: success ? Colors.green : Colors.red,
+      ),
+    );
+    if (success) Navigator.pop(context);
   }
 
   /// Formate une date pour l'affichage

@@ -441,6 +441,7 @@ class _WuectEasyScreenState extends State<WuectEasyScreen> {
   }
 
   Widget _buildSpecificPowerChart(SimplifiedComparison comparison) {
+    // ignore: unused_local_variable
     final spots = [
       FlSpot(1, comparison.specificPower1),
       FlSpot(2, comparison.specificPower2),

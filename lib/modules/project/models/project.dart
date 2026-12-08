@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:uuid/uuid.dart';
 import 'project_identification.dart';
 import 'site_survey.dart';
 import 'proposed_solution.dart';
@@ -391,12 +392,18 @@ class Project extends Equatable {
     required String affairName,
     String? createdBy,
   }) {
+    final now = DateTime.now();
     return Project(
+      id: const Uuid().v4(),
       identification: ProjectIdentification(
         iv: iv,
         client: client,
         affairName: affairName,
       ),
+      status: ProjectStatus.draft,
+      priority: ProjectPriority.medium,
+      createdDate: now,
+      modifiedDate: now,
       createdBy: createdBy,
     );
   }

@@ -1,5 +1,9 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 import '../project_module.dart';
 import '../services/project_service.dart';
 import '../models/project.dart';
@@ -9,7 +13,11 @@ import '../models/proposed_solution.dart';
 import '../models/pricing_proposal.dart';
 import '../models/gantt_task.dart';
 import 'gantt_chart_view.dart';
+import 'gantt_task_dialog.dart';
 import 'project_detail.dart';
+import 'pricing_items_editor.dart';
+import '../models/project_image.dart';
+import '../models/project_document.dart';
 
 /// Formulaire de création/édition de projet
 class ProjectForm extends StatefulWidget {
@@ -74,6 +82,12 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
   int? _proposedSolutionDuration;
 
   /// Proposition tarifaire
+  final List<PricingItem> _pricingItems = [];
+
+  /// Pièces jointes de la solution proposée
+  final List<ProjectImage> _solutionImages = [];
+  final List<ProjectDocument> _solutionDocuments = [];
+
   final _pricingTitleController = TextEditingController();
   final _pricingDescriptionController = TextEditingController();
 
@@ -87,6 +101,49 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
   /// Dates
   DateTime? _startDate;
   DateTime? _endDate;
+
+  /// Empreinte de l'état initial (détection des modifications non enregistrées)
+  String _initialSignature = '';
+
+  /// Empreinte de l'état courant du formulaire
+  String _signature() => jsonEncode([
+    _ivController.text,
+    _clientController.text,
+    _affairNameController.text,
+    _projectNumberController.text,
+    _clientReferenceController.text,
+    _objectiveController.text,
+    _siteSurveyDescriptionController.text,
+    _siteSurveySiteNameController.text,
+    _siteSurveySiteAddressController.text,
+    _siteSurveyContactController.text,
+    _siteSurveyVisitDate?.toIso8601String(),
+    _siteSurveyStrengths,
+    _siteSurveyWeaknesses,
+    _siteSurveyOpportunities,
+    _siteSurveyThreats,
+    _proposedSolutionDescriptionController.text,
+    _proposedSolutionJustificationController.text,
+    _proposedSolutionComparisonController.text,
+    _proposedSolutionBenefits,
+    _proposedSolutionFeatures,
+    _proposedSolutionSuppliers,
+    _proposedSolutionProducts,
+    _proposedSolutionCost,
+    _proposedSolutionDuration,
+    _pricingTitleController.text,
+    _pricingDescriptionController.text,
+    _pricingItems.map((i) => i.toJson()).toList(),
+    _solutionImages.map((i) => i.id).toList(),
+    _solutionDocuments.map((d) => d.id).toList(),
+    _selectedStatus.name,
+    _selectedPriority.name,
+    _startDate?.toIso8601String(),
+    _endDate?.toIso8601String(),
+    _ganttTasks.map((t) => t.toJson()).toList(),
+  ]);
+
+  bool get _hasUnsavedChanges => _signature() != _initialSignature;
 
   /// Indique si le formulaire est en mode édition
   bool get _isEditing => widget.projectId != null;
@@ -146,6 +203,7 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
       client: '',
       affairName: '',
     );
+    _initialSignature = _signature();
   }
 
   /// Charge un projet existant
@@ -203,6 +261,10 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
       _pricingTitleController.text = project.pricingProposal?.title ?? '';
       _pricingDescriptionController.text = project.pricingProposal?.description ?? '';
       
+      _pricingItems.addAll(project.pricingProposal?.items ?? []);
+      _solutionImages.addAll(project.proposedSolution?.images ?? []);
+      _solutionDocuments.addAll(project.proposedSolution?.documents ?? []);
+
       // GANTT
       _ganttTasks.addAll(project.ganttTasks ?? []);
       
@@ -214,6 +276,7 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
       _startDate = project.startDate;
       _endDate = project.endDate;
     });
+    _initialSignature = _signature();
   }
 
   /// Crée ou met à jour le projet
@@ -233,7 +296,10 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
     );
     
     // Créer l'état des lieux
+    final previous = _isEditing ? _project : null;
     final siteSurvey = SiteSurvey(
+      images: previous?.siteSurvey?.images ?? const [],
+      documents: previous?.siteSurvey?.documents ?? const [],
       description: _siteSurveyDescriptionController.text,
       siteName: _siteSurveySiteNameController.text.isEmpty ? null : _siteSurveySiteNameController.text,
       siteAddress: _siteSurveySiteAddressController.text.isEmpty ? null : _siteSurveySiteAddressController.text,
@@ -247,6 +313,8 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
     
     // Créer la solution proposée
     final proposedSolution = ProposedSolution(
+      images: List<ProjectImage>.from(_solutionImages),
+      documents: List<ProjectDocument>.from(_solutionDocuments),
       description: _proposedSolutionDescriptionController.text,
       benefits: _proposedSolutionBenefits,
       technicalFeatures: _proposedSolutionFeatures,
@@ -259,14 +327,16 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
     );
     
     // Créer la proposition tarifaire
-    final pricingProposal = PricingProposal(
+    final pricingProposal = (previous?.pricingProposal ?? const PricingProposal()).copyWith(
       title: _pricingTitleController.text,
+      items: List<PricingItem>.from(_pricingItems),
       description: _pricingDescriptionController.text.isEmpty ? null : _pricingDescriptionController.text,
     );
     
     // Créer le projet
-    final project = Project(
-      id: _isEditing ? _project!.id : null,
+    // En édition, on part du projet existant : dates, dossiers, notes et
+    // étiquettes que le formulaire ne montre pas sont conservés.
+    final project = (previous ?? _project!).copyWith(
       identification: identification,
       objective: _objectiveController.text,
       siteSurvey: siteSurvey,
@@ -277,13 +347,13 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
       priority: _selectedPriority,
       startDate: _startDate,
       endDate: _endDate,
-      createdBy: 'current_user', // À adapter avec l'utilisateur connecté
     );
     
     try {
       Project savedProject;
       if (_isEditing) {
         savedProject = await _projectService.updateProject(project);
+        if (!mounted) return;
       } else {
         savedProject = await _projectService.createProject(
           iv: identification.iv ?? '',
@@ -357,7 +427,6 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
       helpText: helpText,
-      locale: const Locale('fr', 'FR'),
     );
     
     if (pickedDate != null && pickedDate != initialDate) {
@@ -366,8 +435,43 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
     }
   }
 
+  /// Demande confirmation avant de quitter avec des modifications non enregistrées
+  Future<void> _onPopInvoked(bool didPop, Object? result) async {
+    if (didPop) return;
+    if (!_hasUnsavedChanges) {
+      Navigator.pop(context);
+      return;
+    }
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Modifications non enregistrées'),
+        content: const Text('Quitter sans enregistrer ? Les modifications seront perdues.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Continuer l\'édition'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Quitter sans enregistrer'),
+          ),
+        ],
+      ),
+    );
+    if (discard == true && mounted) Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: _onPopInvoked,
+      child: _buildScaffold(context),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEditing ? 'Éditer le projet' : 'Nouveau projet'),
@@ -432,7 +536,7 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
             const SizedBox(width: 16),
             if (_isEditing) ...[
               OutlinedButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: () => Navigator.maybePop(context),
                 child: const Text('Annuler'),
               ),
             ],
@@ -594,7 +698,7 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
                         items: ProjectStatus.values.map((status) {
                           return DropdownMenuItem(
                             value: status,
-                            child: Text(status.name),
+                            child: Text(ProjectStatusExtension(status).name),
                           );
                         }).toList(),
                         onChanged: (value) {
@@ -621,7 +725,7 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
                         items: ProjectPriority.values.map((priority) {
                           return DropdownMenuItem(
                             value: priority,
-                            child: Text(priority.name),
+                            child: Text(ProjectPriorityExtension(priority).name),
                           );
                         }).toList(),
                         onChanged: (value) {
@@ -1120,7 +1224,17 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
             ),
             const SizedBox(height: 16),
             
-            // Boutons pour ajouter des images et documents
+            PricingItemsEditor(
+              items: _pricingItems,
+              onChanged: (items) => setState(() {
+                _pricingItems
+                  ..clear()
+                  ..addAll(items);
+              }),
+            ),
+            const SizedBox(height: 16),
+
+            // Pièces jointes
             const Text(
               'Pièces jointes',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
@@ -1130,35 +1244,159 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: () {
-                      // TODO: Ajouter des images
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Fonctionnalité à venir: ajout d\'images')),
-                      );
-                    },
+                    onPressed: _addSolutionImage,
                     icon: const Icon(Icons.image),
-                    label: const Text('Ajouter des images'),
+                    label: const Text('Ajouter une image'),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: () {
-                      // TODO: Ajouter des documents
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Fonctionnalité à venir: ajout de documents')),
-                      );
-                    },
+                    onPressed: _addSolutionDocument,
                     icon: const Icon(Icons.insert_drive_file),
-                    label: const Text('Ajouter des documents'),
+                    label: const Text('Ajouter un document'),
                   ),
                 ),
               ],
             ),
+            if (_solutionImages.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (var i = 0; i < _solutionImages.length; i++)
+                    Stack(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: Image.memory(
+                            _solutionImages[i].bytes,
+                            width: 96,
+                            height: 96,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const SizedBox(
+                              width: 96,
+                              height: 96,
+                              child: Icon(Icons.broken_image),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: 0,
+                          right: 0,
+                          child: InkWell(
+                            onTap: () => setState(() => _solutionImages.removeAt(i)),
+                            child: const CircleAvatar(
+                              radius: 11,
+                              backgroundColor: Colors.black54,
+                              child: Icon(Icons.close, size: 14, color: Colors.white),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ],
+            for (var i = 0; i < _solutionDocuments.length; i++)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.insert_drive_file),
+                title: Text(_solutionDocuments[i].name ?? '(sans nom)'),
+                subtitle: Text(
+                  _solutionDocuments[i].path ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete, size: 16, color: Colors.red),
+                  onPressed: () => setState(() => _solutionDocuments.removeAt(i)),
+                ),
+              ),
           ],
         ),
       ),
     );
+  }
+
+  static const int _maxImageBytes = 3 * 1024 * 1024;
+
+  String _baseName(String path) => path.split(RegExp(r'[\\/]')).last;
+
+  /// Ajoute une image (stockée en base64 dans le projet, limitée à 3 Mo)
+  Future<void> _addSolutionImage() async {
+    final result = await FilePicker.pickFiles(type: FileType.image);
+    if (result.isEmpty) return;
+    final path = result.first.path;
+    if (path == null) return;
+    final bytes = await File(path).readAsBytes();
+    if (!mounted) return;
+    if (bytes.length > _maxImageBytes) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Image trop volumineuse (3 Mo maximum)')),
+      );
+      return;
+    }
+    final name = _baseName(path);
+    final lower = name.toLowerCase();
+    final mime = lower.endsWith('.png')
+        ? 'image/png'
+        : lower.endsWith('.gif')
+            ? 'image/gif'
+            : lower.endsWith('.webp')
+                ? 'image/webp'
+                : 'image/jpeg';
+    setState(() {
+      _solutionImages.add(ProjectImage(
+        id: const Uuid().v4(),
+        name: name,
+        base64Data: base64Encode(bytes),
+        mimeType: mime,
+        sizeBytes: bytes.length,
+        addedDate: DateTime.now(),
+        category: 'solution',
+        position: _solutionImages.length,
+      ));
+    });
+  }
+
+  /// Ajoute un document (lien vers le fichier local)
+  Future<void> _addSolutionDocument() async {
+    final result = await FilePicker.pickFiles();
+    if (result.isEmpty) return;
+    final path = result.first.path;
+    if (path == null) return;
+    final name = _baseName(path);
+    final lower = name.toLowerCase();
+    final type = lower.endsWith('.pdf')
+        ? DocumentType.pdf
+        : (lower.endsWith('.doc') || lower.endsWith('.docx'))
+            ? DocumentType.word
+            : (lower.endsWith('.xls') || lower.endsWith('.xlsx'))
+                ? DocumentType.excel
+                : lower.endsWith('.txt')
+                    ? DocumentType.text
+                    : DocumentType.other;
+    int? size;
+    try {
+      size = await File(path).length();
+    } on FileSystemException {
+      size = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _solutionDocuments.add(ProjectDocument(
+        id: const Uuid().v4(),
+        name: name,
+        path: path,
+        type: type,
+        addedDate: DateTime.now(),
+        fileSize: size,
+        category: 'solution',
+      ));
+    });
   }
 
   /// Onglet Planning (GANTT)
@@ -1241,7 +1479,7 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${task.startDate?.day}/${task.startDate?.month}/${task.startDate?.year} - ${task.endDate?.day}/${task.endDate?.month}/${task.endDate?.year} (${task.durationDays ?? 0} jours)',
+                        '${formatGanttDate(task.startDate)} - ${formatGanttDate(task.endDate)} (${task.durationDays ?? 0} jours)',
                         style: TextStyle(
                           fontSize: 12,
                           color: Colors.grey.shade600,
@@ -1301,7 +1539,7 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
               Wrap(
                 spacing: 8,
                 children: (task.dependencies ?? []).map((depId) => Chip(
-                  label: Text('Dépend de: $depId', style: const TextStyle(fontSize: 10)),
+                  label: Text('Dépend de : ${_ganttTasks.where((t) => t.id == depId).map((t) => t.name).firstOrNull ?? depId}', style: const TextStyle(fontSize: 10)),
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 )).toList(),
               ),
@@ -1332,106 +1570,50 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
 
   /// Ajoute une tâche GANTT
   Future<void> _addGanttTask() async {
-    final nameController = TextEditingController();
-    final startDate = DateTime.now();
-    final endDate = DateTime.now().add(const Duration(days: 7));
-    
-    final result = await showDialog<GanttTask>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Nouvelle tâche'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameController,
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Nom de la tâche',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Text('Date de début'),
-                          OutlinedButton(
-                            onPressed: () async {
-                              // TODO: Sélectionner la date
-                            },
-                            child: Text('${startDate.day}/${startDate.month}/${startDate.year}'),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Text('Date de fin'),
-                          OutlinedButton(
-                            onPressed: () async {
-                              // TODO: Sélectionner la date
-                            },
-                            child: Text('${endDate.day}/${endDate.month}/${endDate.year}'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Annuler'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                if (nameController.text.isEmpty) {
-                  return;
-                }
-                
-                final task = GanttTask(
-                  name: nameController.text,
-                  startDate: startDate,
-                  endDate: endDate,
-                  position: _ganttTasks.length,
-                );
-                
-                Navigator.pop(context, task);
-              },
-              child: const Text('Ajouter'),
-            ),
-          ],
-        );
-      },
+    final result = await showGanttTaskDialog(
+      context,
+      others: _ganttTasks,
+      position: _ganttTasks.length,
     );
-    
-    if (result != null) {
-      setState(() => _ganttTasks.add(result));
+    if (result != null && mounted) {
+      setState(() {
+        _ganttTasks.add(result);
+      });
     }
   }
 
   /// Édite une tâche GANTT
   Future<void> _editGanttTask(int index) async {
-    // TODO: Implémenter l'édition
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Fonctionnalité à venir: édition des tâches GANTT')),
+    final current = _ganttTasks[index];
+    final result = await showGanttTaskDialog(
+      context,
+      task: current,
+      others: _ganttTasks.where((t) => t.id != current.id).toList(),
+      position: index,
     );
+    if (result != null && mounted) {
+      setState(() {
+        _ganttTasks[index] = result;
+      });
+    }
   }
 
-  /// Supprime une tâche GANTT
+  /// Supprime une tâche GANTT (et les dépendances qui y renvoient)
   void _deleteGanttTask(int index) {
-    setState(() => _ganttTasks.removeAt(index));
+    final removedId = _ganttTasks[index].id;
+    setState(() {
+      _ganttTasks.removeAt(index);
+      if (removedId != null) {
+        for (var i = 0; i < _ganttTasks.length; i++) {
+          final deps = _ganttTasks[i].dependencies ?? const <String>[];
+          if (deps.contains(removedId)) {
+            _ganttTasks[i] = _ganttTasks[i].copyWith(
+              dependencies: deps.where((d) => d != removedId).toList(),
+            );
+          }
+        }
+      }
+    });
   }
 
   /// Affiche le diagramme de GANTT
