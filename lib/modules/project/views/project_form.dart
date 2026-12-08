@@ -967,6 +967,263 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
             ),
             const SizedBox(height: 16),
             
+            // Boutons pour ajouter des images et documents
+            const Text(
+              'Pièces jointes',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      // TODO: Ajouter des images
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Fonctionnalité à venir: ajout d\'images')),
+                      );
+                    },
+                    icon: const Icon(Icons.image),
+                    label: const Text('Ajouter des images'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      // TODO: Ajouter des documents
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Fonctionnalité à venir: ajout de documents')),
+                      );
+                    },
+                    icon: const Icon(Icons.insert_drive_file),
+                    label: const Text('Ajouter des documents'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Construit une section de liste (pour SWOT)
+  Widget _buildListSection({
+    required String title,
+    required List<String> items,
+    required Color color,
+    required IconData icon,
+    required Function(String) onAdd,
+    required Function(int) onRemove,
+  }) {
+    final controller = TextEditingController();
+    
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(icon, color: color, size: 20),
+            const SizedBox(width: 8),
+            Text(
+              title,
+              style: TextStyle(fontWeight: FontWeight.bold, color: color),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        
+        // Liste des éléments
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: items.map((item) => Chip(
+            label: Text(item),
+            onDeleted: () => onRemove(items.indexOf(item)),
+            deleteIcon: const Icon(Icons.close, size: 16),
+          )).toList(),
+        ),
+        const SizedBox(height: 8),
+        
+        // Champ d'ajout
+        TextField(
+          controller: controller,
+          decoration: InputDecoration(
+            hintText: 'Ajouter un $title',
+            suffixIcon: IconButton(
+              icon: const Icon(Icons.add),
+              onPressed: () {
+                if (controller.text.isNotEmpty) {
+                  onAdd(controller.text);
+                  controller.clear();
+                }
+              },
+            ),
+            border: const OutlineInputBorder(),
+          ),
+          onSubmitted: (value) {
+            if (value.isNotEmpty) {
+              onAdd(value);
+              controller.clear();
+            }
+          },
+        ),
+      ],
+    );
+  }
+
+  /// Onglet Solution proposée
+  Widget _buildProposedSolutionTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Form(
+        key: _formKeys[3],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Solution proposée',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Décrivez la solution que vous proposez au client',
+              style: TextStyle(color: Colors.grey),
+            ),
+            const SizedBox(height: 16),
+            
+            // Description
+            TextFormField(
+              controller: _proposedSolutionDescriptionController,
+              decoration: const InputDecoration(
+                labelText: 'Description de la solution',
+                border: OutlineInputBorder(),
+                hintText: 'Décrivez la solution proposée, son fonctionnement, ses avantages...',
+                alignLabelWithHint: true,
+              ),
+              maxLines: 6,
+              textInputAction: TextInputAction.newline,
+            ),
+            const SizedBox(height: 16),
+            
+            // Justification
+            TextFormField(
+              controller: _proposedSolutionJustificationController,
+              decoration: const InputDecoration(
+                labelText: 'Justification',
+                border: OutlineInputBorder(),
+                hintText: 'Pourquoi cette solution répond aux besoins du client ?',
+                alignLabelWithHint: true,
+              ),
+              maxLines: 4,
+              textInputAction: TextInputAction.newline,
+            ),
+            const SizedBox(height: 16),
+            
+            // Comparaison
+            TextFormField(
+              controller: _proposedSolutionComparisonController,
+              decoration: const InputDecoration(
+                labelText: 'Comparaison avec la solution actuelle',
+                border: OutlineInputBorder(),
+                hintText: 'Quels sont les améliorations par rapport à la solution existante ?',
+                alignLabelWithHint: true,
+              ),
+              maxLines: 4,
+              textInputAction: TextInputAction.newline,
+            ),
+            const SizedBox(height: 16),
+            
+            // Avantages
+            _buildListSection(
+              title: 'Avantages',
+              items: _proposedSolutionBenefits,
+              color: Colors.green,
+              icon: Icons.thumb_up,
+              onAdd: (text) => setState(() => _proposedSolutionBenefits.add(text)),
+              onRemove: (index) => setState(() => _proposedSolutionBenefits.removeAt(index)),
+            ),
+            const SizedBox(height: 16),
+            
+            // Caractéristiques techniques
+            _buildListSection(
+              title: 'Caractéristiques techniques',
+              items: _proposedSolutionFeatures,
+              color: Colors.blue,
+              icon: Icons.build,
+              onAdd: (text) => setState(() => _proposedSolutionFeatures.add(text)),
+              onRemove: (index) => setState(() => _proposedSolutionFeatures.removeAt(index)),
+            ),
+            const SizedBox(height: 16),
+            
+            // Fournisseurs
+            _buildListSection(
+              title: 'Fournisseurs impliqués',
+              items: _proposedSolutionSuppliers,
+              color: Colors.purple,
+              icon: Icons.business,
+              onAdd: (text) => setState(() => _proposedSolutionSuppliers.add(text)),
+              onRemove: (index) => setState(() => _proposedSolutionSuppliers.removeAt(index)),
+            ),
+            const SizedBox(height: 16),
+            
+            // Produits
+            _buildListSection(
+              title: 'Produits proposés',
+              items: _proposedSolutionProducts,
+              color: Colors.orange,
+              icon: Icons.shopping_cart,
+              onAdd: (text) => setState(() => _proposedSolutionProducts.add(text)),
+              onRemove: (index) => setState(() => _proposedSolutionProducts.removeAt(index)),
+            ),
+            const SizedBox(height: 16),
+            
+            // Estimation
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Estimation',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 12),
+                    
+                    TextFormField(
+                      decoration: const InputDecoration(
+                        labelText: 'Coût estimé (€)',
+                        border: OutlineInputBorder(),
+                        prefixText: '€ ',
+                      ),
+                      keyboardType: TextInputType.number,
+                      onChanged: (value) {
+                        _proposedSolutionCost = double.tryParse(value) ?? 0;
+                      },
+                      initialValue: _proposedSolutionCost?.toString() ?? '',
+                    ),
+                    const SizedBox(height: 12),
+                    
+                    TextFormField(
+                      decoration: const InputDecoration(
+                        labelText: 'Durée estimée (jours)',
+                        border: OutlineInputBorder(),
+                        suffixText: 'jours',
+                      ),
+                      keyboardType: TextInputType.number,
+                      onChanged: (value) {
+                        _proposedSolutionDuration = int.tryParse(value);
+                      },
+                      initialValue: _proposedSolutionDuration?.toString() ?? '',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            
             PricingItemsEditor(
               items: _pricingItems,
               onChanged: (items) => setState(() {
