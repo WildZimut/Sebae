@@ -37,6 +37,10 @@ abstract final class BoxNames {
   // --- Module One2One ---
   static const one2OneMeetings = 'one2one_meetings';
 
+  // --- Module Projet ---
+  static const projectProjects = 'project_projects';
+  static const projectSettings = 'project_settings';
+
   static const all = [
     migrationFlags,
     ivs,
@@ -57,5 +61,7 @@ abstract final class BoxNames {
     wuectEasyStudies,
     technicalProducts,
     one2OneMeetings,
+    projectProjects,
+    projectSettings,
   ];
 }

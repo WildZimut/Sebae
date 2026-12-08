@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'services/project_service.dart';
 import 'services/file_storage_service.dart';
+import 'services/project_settings_service.dart';
 import 'views/project_list.dart';
 import 'views/project_form.dart';
 import 'views/project_detail.dart';
@@ -50,6 +51,7 @@ class ProjectModule {
   static Future<void> ensureInitialized() async {
     if (!_initialized) {
       await _projectService.init();
+      await ProjectSettingsService.init();
       _initialized = true;
     }
   }

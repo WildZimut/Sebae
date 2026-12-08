@@ -6,6 +6,7 @@ import 'package:open_filex/open_filex.dart';
 import '../models/project.dart';
 import '../models/project_image.dart';
 import '../models/project_document.dart';
+import 'project_settings_service.dart';
 
 /// Service pour gérer le stockage de fichiers et la création de dossiers
 ///
@@ -31,8 +32,10 @@ class FileStorageService {
 
   /// Créer l'architecture de dossiers pour un projet
   ///
+  /// Structure: [basePath]\YYYY\trigrammeIV\Nom_du_projet
+  ///
   /// [project] : Le projet pour lequel créer les dossiers
-  /// [basePath] : Chemin de base (optionnel). Si null, utilise le dossier Documents
+  /// [basePath] : Chemin de base (optionnel). Si null, utilise le chemin configuré dans ProjectSettingsService
   /// [projectFolderName] : Nom du dossier projet (optionnel). Si null, utilise le nom de l'affaire
   ///
   /// Retourne une Map avec les noms des dossiers et leurs chemins
@@ -44,15 +47,28 @@ class FileStorageService {
     // Déterminer le nom du dossier projet
     final folderName = projectFolderName ?? _sanitizeFolderName(project.affairName ?? 'Unnamed_Project');
     
-    // Si aucun chemin de base n'est fourni, utiliser Documents/Sebae/Projects
-    final selectedPath = basePath ?? await _getDefaultProjectsPath();
+    // Si aucun chemin de base n'est fourni, utiliser le chemin configuré
+    final settingsService = ProjectSettingsService.instance;
+    settingsService.ensureInitialized();
+    final selectedBasePath = basePath ?? settingsService.getBaseProjectsPathWithDefault();
     
-    if (selectedPath.isEmpty) {
+    if (selectedBasePath.isEmpty) {
       throw Exception('Impossible de déterminer le chemin de base');
     }
     
-    // Créer le dossier racine du projet
-    final projectPath = path.join(selectedPath, folderName);
+    // Obtenir l'année en cours
+    final currentYear = DateTime.now().year.toString();
+    
+    // Extraire le trigramme de l'IV (prendre les 3 premiers caractères)
+    final iv = project.identification.iv ?? '';
+    final trigramme = iv.isNotEmpty ? iv.substring(0, iv.length >= 3 ? 3 : iv.length).toUpperCase() : 'UNK';
+    
+    // Construire le chemin complet: basePath/YYYY/trigrammeIV/Nom_du_projet
+    final yearPath = path.join(selectedBasePath, currentYear);
+    final trigrammePath = path.join(yearPath, trigramme);
+    final projectPath = path.join(trigrammePath, folderName);
+    
+    // Créer toute l'arborescence de dossiers
     final projectDir = Directory(projectPath);
     
     if (await projectDir.exists()) {
@@ -89,20 +105,6 @@ class FileStorageService {
     return folderPaths;
   }
 
-  /// Obtient le chemin par défaut pour les projets
-  Future<String> _getDefaultProjectsPath() async {
-    final docsDir = await getApplicationDocumentsDirectory();
-    final sebaeProjectsPath = path.join(docsDir.path, 'Sebae', 'Projects');
-    
-    // Créer le dossier s'il n'existe pas
-    final dir = Directory(sebaeProjectsPath);
-    if (!await dir.exists()) {
-      await dir.create(recursive: true);
-    }
-    
-    return sebaeProjectsPath;
-  }
-
   /// Nettoie un nom pour être utilisé comme nom de dossier
   /// Supprime les caractères interdits dans les noms de fichiers Windows
   String _sanitizeFolderName(String name) {
@@ -119,18 +121,35 @@ class FileStorageService {
     // Vérifier si le chemin root existe
     if (project.folderPaths?.containsKey('root') ?? false) {
       final rootPath = project.folderPaths?['root'] ?? '';
-      if (rootPath.isNotEmpty) {
+      if (rootPath.isNotEmpty && await Directory(rootPath).exists()) {
         return await _openDirectory(rootPath);
       }
     }
     
-    // Sinon, essayer de trouver le chemin dans le dossier Documents
-    final docsDir = await getApplicationDocumentsDirectory();
+    // Sinon, essayer de construire le chemin avec la nouvelle structure
+    final settingsService = ProjectSettingsService.instance;
+    settingsService.ensureInitialized();
+    final basePath = settingsService.getBaseProjectsPathWithDefault();
+    
+    final currentYear = DateTime.now().year.toString();
+    final iv = project.identification.iv ?? '';
+    final trigramme = iv.isNotEmpty ? iv.substring(0, iv.length >= 3 ? 3 : iv.length).toUpperCase() : 'UNK';
     final folderName = _sanitizeFolderName(project.affairName ?? 'Unnamed_Project');
-    final projectPath = path.join(docsDir.path, 'Sebae', 'Projects', folderName);
+    final projectPath = path.join(basePath, currentYear, trigramme, folderName);
     
     if (await Directory(projectPath).exists()) {
       return await _openDirectory(projectPath);
+    }
+    
+    // Fallback: essayer avec l'ancienne structure Documents/Sebae/Projects
+    try {
+      final docsDir = await getApplicationDocumentsDirectory();
+      final oldProjectPath = path.join(docsDir.path, 'Sebae', 'Projects', folderName);
+      if (await Directory(oldProjectPath).exists()) {
+        return await _openDirectory(oldProjectPath);
+      }
+    } catch (e) {
+      debugPrint('Erreur lors de la vérification du chemin ancien: $e');
     }
     
     return false;
@@ -183,10 +202,18 @@ class FileStorageService {
       folderPath = path.join(project.folderPaths?['root'] ?? '', targetSubfolder);
       await Directory(folderPath).create(recursive: true);
     } else {
-      // Créer dans le dossier par défaut
-      final basePath = await _getDefaultProjectsPath();
+      // Créer dans le dossier par défaut avec la nouvelle structure
+      final settingsService = ProjectSettingsService.instance;
+      settingsService.ensureInitialized();
+      final basePath = settingsService.getBaseProjectsPathWithDefault();
+      
+      final currentYear = DateTime.now().year.toString();
+      final iv = project.identification.iv ?? '';
+      final trigramme = iv.isNotEmpty ? iv.substring(0, iv.length >= 3 ? 3 : iv.length).toUpperCase() : 'UNK';
       final folderName = _sanitizeFolderName(project.affairName ?? 'Unnamed_Project');
-      folderPath = path.join(basePath, folderName, targetSubfolder);
+      
+      final projectPath = path.join(basePath, currentYear, trigramme, folderName);
+      folderPath = path.join(projectPath, targetSubfolder);
       await Directory(folderPath).create(recursive: true);
     }
     
@@ -244,9 +271,18 @@ class FileStorageService {
       folderPath = path.join(project.folderPaths?['root'] ?? '', targetSubfolder);
       await Directory(folderPath).create(recursive: true);
     } else {
-      final basePath = await _getDefaultProjectsPath();
+      // Créer dans le dossier par défaut avec la nouvelle structure
+      final settingsService = ProjectSettingsService.instance;
+      settingsService.ensureInitialized();
+      final basePath = settingsService.getBaseProjectsPathWithDefault();
+      
+      final currentYear = DateTime.now().year.toString();
+      final iv = project.identification.iv ?? '';
+      final trigramme = iv.isNotEmpty ? iv.substring(0, iv.length >= 3 ? 3 : iv.length).toUpperCase() : 'UNK';
       final folderName = _sanitizeFolderName(project.affairName ?? 'Unnamed_Project');
-      folderPath = path.join(basePath, folderName, targetSubfolder);
+      
+      final projectPath = path.join(basePath, currentYear, trigramme, folderName);
+      folderPath = path.join(projectPath, targetSubfolder);
       await Directory(folderPath).create(recursive: true);
     }
     

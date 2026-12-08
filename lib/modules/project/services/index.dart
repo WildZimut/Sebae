@@ -7,3 +7,4 @@ library;
 export 'project_service.dart';
 export 'file_storage_service.dart';
 export 'project_adapters.dart';
+export 'project_settings_service.dart';

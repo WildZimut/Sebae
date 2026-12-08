@@ -6,3 +6,4 @@
 // export 'project_card.dart';
 // export 'image_picker_widget.dart';
 // export 'rich_text_editor.dart';
+export 'project_settings_dialog.dart';
