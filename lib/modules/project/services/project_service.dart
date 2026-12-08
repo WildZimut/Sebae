@@ -208,6 +208,7 @@ class ProjectService extends ChangeNotifier {
     ).copyWith(
       identification: identification,
       objective: objective,
+      statusHistory: [StatusChange(status: ProjectStatus.draft, date: DateTime.now())],
     );
 
     // Sauvegarder d'abord : la liste n'est modifiée qu'une fois l'écriture faite
@@ -231,7 +232,27 @@ class ProjectService extends ChangeNotifier {
       throw Exception('Projet non trouvé: ${project.id}');
     }
 
-    final saved = project.copyWith(modifiedDate: DateTime.now());
+    final now = DateTime.now();
+    final previous = _projects[index];
+    var saved = project.copyWith(modifiedDate: now);
+    if (saved.status != null && saved.status != previous.status) {
+      // Historique des statuts et dates réelles de début / fin
+      final history = List<StatusChange>.from(
+        project.statusHistory ?? previous.statusHistory ?? const <StatusChange>[],
+      )..add(StatusChange(status: saved.status!, date: now));
+      saved = saved.copyWith(
+        statusHistory: history,
+        actualStartDate: (saved.actualStartDate == null &&
+                (saved.status == ProjectStatus.inProgress ||
+                    saved.status == ProjectStatus.inImplementation))
+            ? now
+            : null,
+        actualEndDate: (saved.actualEndDate == null &&
+                saved.status == ProjectStatus.completed)
+            ? now
+            : null,
+      );
+    }
     await _saveProject(saved);
     _projects[index] = saved;
 
@@ -367,6 +388,69 @@ class ProjectService extends ChangeNotifier {
     );
     
     return await updateProject(updatedProject);
+  }
+
+  /// Écrit sur le disque (dossier du projet) les images encore stockées en
+  /// base64 dans la base, et ne garde dans la base que le chemin du fichier.
+  /// Une image dont l'écriture échoue reste telle quelle dans la base.
+  Future<Project> persistImagesToDisk(String projectId) async {
+    final project = getProject(projectId);
+    if (project == null) {
+      throw Exception('Projet non trouvé: $projectId');
+    }
+    var changed = false;
+
+    Future<List<ProjectImage>> convert(
+      List<ProjectImage> images,
+      String category,
+    ) async {
+      final out = <ProjectImage>[];
+      for (final img in images) {
+        final inline = (img.base64Data ?? '').isNotEmpty;
+        if (!inline || (img.filePath ?? '').isNotEmpty) {
+          out.add(img);
+          continue;
+        }
+        try {
+          final path = await _fileStorageService.saveProjectImage(
+            project: project,
+            image: img,
+          );
+          changed = true;
+          out.add(ProjectImage(
+            id: img.id,
+            name: img.name,
+            mimeType: img.mimeType,
+            sizeBytes: img.sizeBytes,
+            addedDate: img.addedDate,
+            description: img.description,
+            position: img.position,
+            category: img.category ?? category,
+            subfolder: img.subfolder,
+            filePath: path,
+          ));
+        } catch (e) {
+          debugPrint('Image conservée dans la base: $e');
+          out.add(img);
+        }
+      }
+      return out;
+    }
+
+    final site = project.siteSurvey;
+    final solution = project.proposedSolution;
+    final newSite = site == null
+        ? null
+        : site.copyWith(images: await convert(site.images, 'site'));
+    final newSolution = solution == null
+        ? null
+        : solution.copyWith(images: await convert(solution.images, 'solution'));
+    if (!changed) return project;
+    return await updateProjectPartial(
+      projectId: projectId,
+      siteSurvey: newSite,
+      proposedSolution: newSolution,
+    );
   }
 
   /// Ouvre le dossier du projet dans l'explorateur de fichiers
