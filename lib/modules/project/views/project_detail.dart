@@ -1,3 +1,4 @@
+import 'project_pdf.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as path;
 import '../project_module.dart';
@@ -123,7 +124,7 @@ class _ProjectDetailState extends State<ProjectDetail> {
     setState(() => _project = updatedProject);
     
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Statut mis à jour: ${newStatus.name}')),
+      SnackBar(content: Text('Statut mis à jour: ${ProjectStatusExtension(newStatus).name}')),
     );
   }
 
@@ -138,7 +139,7 @@ class _ProjectDetailState extends State<ProjectDetail> {
     setState(() => _project = updatedProject);
     
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Priorité mise à jour: ${newPriority.name}')),
+      SnackBar(content: Text('Priorité mise à jour: ${ProjectPriorityExtension(newPriority).name}')),
     );
   }
 
@@ -164,6 +165,11 @@ class _ProjectDetailState extends State<ProjectDetail> {
             ],
           ),
           actions: [
+            IconButton(
+              tooltip: 'Exporter la fiche en PDF',
+              icon: const Icon(Icons.picture_as_pdf),
+              onPressed: () => exportProjectPdf(context, _project!),
+            ),
             // Statut
             PopupMenuButton<ProjectStatus>(
               tooltip: 'Changer le statut',
@@ -176,7 +182,7 @@ class _ProjectDetailState extends State<ProjectDetail> {
                     children: [
                       Icon(_getStatusIcon(status), size: 18, color: Color(status.colorValue)),
                       const SizedBox(width: 8),
-                      Text(status.name),
+                      Text(ProjectStatusExtension(status).name),
                     ],
                   ),
                 );
@@ -200,7 +206,7 @@ class _ProjectDetailState extends State<ProjectDetail> {
                         color: Color(priority.colorValue),
                       ),
                       const SizedBox(width: 8),
-                      Text(priority.name),
+                      Text(ProjectPriorityExtension(priority).name),
                     ],
                   ),
                 );
@@ -325,14 +331,14 @@ class _ProjectDetailState extends State<ProjectDetail> {
                       children: [
                         if (project.status != null) ...[
                           Chip(
-                            label: Text(project.status!.name),
+                            label: Text(ProjectStatusExtension(project.status!).name),
                             backgroundColor: Color(project.status!.colorValue),
                             labelStyle: const TextStyle(color: Colors.white),
                           ),
                         ],
                         if (project.priority != null) ...[
                           Chip(
-                            label: Text(project.priority!.name),
+                            label: Text(ProjectPriorityExtension(project.priority!).name),
                             backgroundColor: Color(project.priority!.colorValue),
                             labelStyle: const TextStyle(color: Colors.white),
                           ),

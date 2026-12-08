@@ -698,7 +698,7 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
                         items: ProjectStatus.values.map((status) {
                           return DropdownMenuItem(
                             value: status,
-                            child: Text(status.name),
+                            child: Text(ProjectStatusExtension(status).name),
                           );
                         }).toList(),
                         onChanged: (value) {
@@ -725,7 +725,7 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
                         items: ProjectPriority.values.map((priority) {
                           return DropdownMenuItem(
                             value: priority,
-                            child: Text(priority.name),
+                            child: Text(ProjectPriorityExtension(priority).name),
                           );
                         }).toList(),
                         onChanged: (value) {

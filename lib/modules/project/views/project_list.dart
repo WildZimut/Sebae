@@ -3,8 +3,10 @@ import 'package:provider/provider.dart';
 import '../project_module.dart';
 import '../services/project_service.dart';
 import '../models/project.dart';
+import '../models/project_analytics.dart';
 import 'project_form.dart';
 import 'project_detail.dart';
+import 'project_dashboard.dart';
 
 /// Page principale du module Gestion de Projet
 /// Affiche la liste de tous les projets
@@ -57,6 +59,14 @@ class _ProjectListState extends State<ProjectList> {
           ],
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.dashboard),
+            tooltip: 'Tableau de bord et Kanban',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const ProjectDashboard()),
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.search),
             onPressed: () => _showSearchDialog(context),
@@ -291,9 +301,18 @@ class _ProjectListState extends State<ProjectList> {
                       // Priorité
                       if (project.priority != null) ...[
                         Chip(
-                          label: Text(project.priority!.name),
+                          label: Text(ProjectPriorityExtension(project.priority!).name),
                           backgroundColor: Color(project.priority!.colorValue),
                           labelStyle: const TextStyle(color: Colors.white, fontSize: 10),
+                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ],
+                      if (isProjectOverdue(project)) ...[
+                        const SizedBox(height: 4),
+                        const Chip(
+                          label: Text('En retard'),
+                          backgroundColor: Colors.red,
+                          labelStyle: TextStyle(color: Colors.white, fontSize: 10),
                           materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
                       ],
@@ -480,7 +499,7 @@ class _ProjectListState extends State<ProjectList> {
                   runSpacing: 8,
                   children: ProjectStatus.values.map((status) {
                     return FilterChip(
-                      label: Text(status.name),
+                      label: Text(ProjectStatusExtension(status).name),
                       selected: _selectedStatus == status,
                       onSelected: (selected) {
                         _selectedStatus = selected ? status : null;
@@ -504,7 +523,7 @@ class _ProjectListState extends State<ProjectList> {
                   runSpacing: 8,
                   children: ProjectPriority.values.map((priority) {
                     return FilterChip(
-                      label: Text(priority.name),
+                      label: Text(ProjectPriorityExtension(priority).name),
                       selected: _selectedPriority == priority,
                       onSelected: (selected) {
                         _selectedPriority = selected ? priority : null;
