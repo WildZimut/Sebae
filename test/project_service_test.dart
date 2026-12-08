@@ -143,4 +143,33 @@ void main() {
     expect(updated.objective, isEmpty);
     expect(updated.id, project.id);
   });
+
+  test('historique des statuts et dates réelles', () async {
+    final service = await _open();
+    final p = await service.createProject(iv: 'IV', client: 'C', affairName: 'A');
+    expect(service.getProject(p.id!)!.statusHistory!.map((h) => h.status),
+        [ProjectStatus.draft]);
+
+    await service.updateProjectPartial(
+        projectId: p.id!, status: ProjectStatus.inProgress);
+    var current = service.getProject(p.id!)!;
+    expect(current.actualStartDate, isNotNull);
+    expect(current.actualEndDate, isNull);
+
+    await service.updateProjectPartial(
+        projectId: p.id!, status: ProjectStatus.completed);
+    current = service.getProject(p.id!)!;
+    expect(current.actualEndDate, isNotNull);
+    expect(current.statusHistory!.map((h) => h.status), [
+      ProjectStatus.draft,
+      ProjectStatus.inProgress,
+      ProjectStatus.completed,
+    ]);
+    expect(current.completionPercentage, 100);
+
+    // L'historique survit au rechargement depuis le disque
+    await _reopenHive();
+    final reloaded = await _open();
+    expect(reloaded.getProject(p.id!)!.statusHistory!.length, 3);
+  });
 }

@@ -16,6 +16,7 @@ import 'gantt_chart_view.dart';
 import 'gantt_task_dialog.dart';
 import 'project_detail.dart';
 import 'pricing_items_editor.dart';
+import 'suggest_field.dart';
 import '../models/project_image.dart';
 import '../models/project_document.dart';
 
@@ -88,8 +89,15 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
   final List<ProjectImage> _solutionImages = [];
   final List<ProjectDocument> _solutionDocuments = [];
 
+  /// Pièces jointes de l'état des lieux
+  final List<ProjectImage> _siteImages = [];
+  final List<ProjectDocument> _siteDocuments = [];
+
   final _pricingTitleController = TextEditingController();
   final _pricingDescriptionController = TextEditingController();
+  final _validityController = TextEditingController();
+  final _paymentTermsController = TextEditingController();
+  final _generalTermsController = TextEditingController();
 
   /// Planning (GANTT)
   final List<GanttTask> _ganttTasks = [];
@@ -133,8 +141,13 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
     _proposedSolutionDuration,
     _pricingTitleController.text,
     _pricingDescriptionController.text,
+    _validityController.text,
+    _paymentTermsController.text,
+    _generalTermsController.text,
     _pricingItems.map((i) => i.toJson()).toList(),
     _solutionImages.map((i) => i.id).toList(),
+    _siteImages.map((i) => i.id).toList(),
+    _siteDocuments.map((d) => d.id).toList(),
     _solutionDocuments.map((d) => d.id).toList(),
     _selectedStatus.name,
     _selectedPriority.name,
@@ -194,6 +207,9 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
     _proposedSolutionComparisonController.dispose();
     _pricingTitleController.dispose();
     _pricingDescriptionController.dispose();
+    _validityController.dispose();
+    _paymentTermsController.dispose();
+    _generalTermsController.dispose();
   }
 
   /// Initialise avec un nouveau projet
@@ -261,8 +277,15 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
       _pricingTitleController.text = project.pricingProposal?.title ?? '';
       _pricingDescriptionController.text = project.pricingProposal?.description ?? '';
       
+      _validityController.text =
+          project.pricingProposal?.validityDays?.toString() ?? '';
+      _paymentTermsController.text =
+          (project.pricingProposal?.paymentTerms ?? const <String>[]).join('\n');
+      _generalTermsController.text = project.pricingProposal?.generalTerms ?? '';
       _pricingItems.addAll(project.pricingProposal?.items ?? []);
       _solutionImages.addAll(project.proposedSolution?.images ?? []);
+      _siteImages.addAll(project.siteSurvey?.images ?? []);
+      _siteDocuments.addAll(project.siteSurvey?.documents ?? []);
       _solutionDocuments.addAll(project.proposedSolution?.documents ?? []);
 
       // GANTT
@@ -298,8 +321,8 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
     // Créer l'état des lieux
     final previous = _isEditing ? _project : null;
     final siteSurvey = SiteSurvey(
-      images: previous?.siteSurvey?.images ?? const [],
-      documents: previous?.siteSurvey?.documents ?? const [],
+      images: List<ProjectImage>.from(_siteImages),
+      documents: List<ProjectDocument>.from(_siteDocuments),
       description: _siteSurveyDescriptionController.text,
       siteName: _siteSurveySiteNameController.text.isEmpty ? null : _siteSurveySiteNameController.text,
       siteAddress: _siteSurveySiteAddressController.text.isEmpty ? null : _siteSurveySiteAddressController.text,
@@ -330,6 +353,15 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
     final pricingProposal = (previous?.pricingProposal ?? const PricingProposal()).copyWith(
       title: _pricingTitleController.text,
       items: List<PricingItem>.from(_pricingItems),
+      validityDays: int.tryParse(_validityController.text.trim()),
+      paymentTerms: _paymentTermsController.text
+          .split('\n')
+          .map((l) => l.trim())
+          .where((l) => l.isNotEmpty)
+          .toList(),
+      generalTerms: _generalTermsController.text.trim().isEmpty
+          ? null
+          : _generalTermsController.text.trim(),
       description: _pricingDescriptionController.text.isEmpty ? null : _pricingDescriptionController.text,
     );
     
@@ -388,6 +420,12 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
         }
       }
       
+      // Les images quittent la base : elles sont écrites dans le dossier du projet
+      if (savedProject.id != null) {
+        await _projectService.persistImagesToDisk(savedProject.id!);
+      }
+      if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Projet ${_isEditing ? 'mis à jour' : 'créé'} avec succès'),
@@ -561,14 +599,12 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
             ),
             const SizedBox(height: 16),
             
-            TextFormField(
+            SuggestField(
               controller: _ivController,
-              decoration: const InputDecoration(
-                labelText: 'IV (Ingénieur des Ventes) *',
-                border: OutlineInputBorder(),
-              ),
+              label: 'IV (Ingénieur des Ventes) *',
+              options: sharedIvNames(),
               validator: (value) {
-                if (value == null || value.isEmpty) {
+                if (value == null || value.trim().isEmpty) {
                   return 'Veuillez indiquer l\'IV';
                 }
                 return null;
@@ -576,14 +612,12 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
             ),
             const SizedBox(height: 12),
             
-            TextFormField(
+            SuggestField(
               controller: _clientController,
-              decoration: const InputDecoration(
-                labelText: 'Client *',
-                border: OutlineInputBorder(),
-              ),
+              label: 'Client *',
+              options: sharedClientNames(),
               validator: (value) {
-                if (value == null || value.isEmpty) {
+                if (value == null || value.trim().isEmpty) {
                   return 'Veuillez indiquer le client';
                 }
                 return null;
@@ -967,41 +1001,7 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
             ),
             const SizedBox(height: 16),
             
-            // Boutons pour ajouter des images et documents
-            const Text(
-              'Pièces jointes',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      // TODO: Ajouter des images
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Fonctionnalité à venir: ajout d\'images')),
-                      );
-                    },
-                    icon: const Icon(Icons.image),
-                    label: const Text('Ajouter des images'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      // TODO: Ajouter des documents
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Fonctionnalité à venir: ajout de documents')),
-                      );
-                    },
-                    icon: const Icon(Icons.insert_drive_file),
-                    label: const Text('Ajouter des documents'),
-                  ),
-                ),
-              ],
-            ),
+            _buildAttachments(_siteImages, _siteDocuments, 'site'),
           ],
         ),
       ),
@@ -1233,7 +1233,66 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
               }),
             ),
             const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Conditions de l\'offre',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _validityController,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Validité de l\'offre',
+                        suffixText: 'jours',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _paymentTermsController,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Conditions de paiement (une par ligne)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _generalTermsController,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Conditions générales',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
 
+            _buildAttachments(_solutionImages, _solutionDocuments, 'solution'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Section « Pièces jointes » (images et documents) d'une rubrique
+  Widget _buildAttachments(
+    List<ProjectImage> images,
+    List<ProjectDocument> documents,
+    String category,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
             // Pièces jointes
             const Text(
               'Pièces jointes',
@@ -1244,7 +1303,7 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: _addSolutionImage,
+                    onPressed: () => _pickImage(images, category),
                     icon: const Icon(Icons.image),
                     label: const Text('Ajouter une image'),
                   ),
@@ -1252,26 +1311,26 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
                 const SizedBox(width: 12),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: _addSolutionDocument,
+                    onPressed: () => _pickDocument(documents, category),
                     icon: const Icon(Icons.insert_drive_file),
                     label: const Text('Ajouter un document'),
                   ),
                 ),
               ],
             ),
-            if (_solutionImages.isNotEmpty) ...[
+            if (images.isNotEmpty) ...[
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  for (var i = 0; i < _solutionImages.length; i++)
+                  for (var i = 0; i < images.length; i++)
                     Stack(
                       children: [
                         ClipRRect(
                           borderRadius: BorderRadius.circular(6),
                           child: Image.memory(
-                            _solutionImages[i].bytes,
+                            images[i].bytes,
                             width: 96,
                             height: 96,
                             fit: BoxFit.cover,
@@ -1286,7 +1345,7 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
                           top: 0,
                           right: 0,
                           child: InkWell(
-                            onTap: () => setState(() => _solutionImages.removeAt(i)),
+                            onTap: () => setState(() => images.removeAt(i)),
                             child: const CircleAvatar(
                               radius: 11,
                               backgroundColor: Colors.black54,
@@ -1299,25 +1358,23 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
                 ],
               ),
             ],
-            for (var i = 0; i < _solutionDocuments.length; i++)
+            for (var i = 0; i < documents.length; i++)
               ListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.insert_drive_file),
-                title: Text(_solutionDocuments[i].name ?? '(sans nom)'),
+                title: Text(documents[i].name ?? '(sans nom)'),
                 subtitle: Text(
-                  _solutionDocuments[i].path ?? '',
+                  documents[i].path ?? '',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 trailing: IconButton(
                   icon: const Icon(Icons.delete, size: 16, color: Colors.red),
-                  onPressed: () => setState(() => _solutionDocuments.removeAt(i)),
+                  onPressed: () => setState(() => documents.removeAt(i)),
                 ),
               ),
-          ],
-        ),
-      ),
+      ],
     );
   }
 
@@ -1326,7 +1383,7 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
   String _baseName(String path) => path.split(RegExp(r'[\\/]')).last;
 
   /// Ajoute une image (stockée en base64 dans le projet, limitée à 3 Mo)
-  Future<void> _addSolutionImage() async {
+  Future<void> _pickImage(List<ProjectImage> images, String category) async {
     final result = await FilePicker.pickFiles(type: FileType.image);
     if (result.isEmpty) return;
     final path = result.first.path;
@@ -1349,21 +1406,21 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
                 ? 'image/webp'
                 : 'image/jpeg';
     setState(() {
-      _solutionImages.add(ProjectImage(
+      images.add(ProjectImage(
         id: const Uuid().v4(),
         name: name,
         base64Data: base64Encode(bytes),
         mimeType: mime,
         sizeBytes: bytes.length,
         addedDate: DateTime.now(),
-        category: 'solution',
-        position: _solutionImages.length,
+        category: category,
+        position: images.length,
       ));
     });
   }
 
   /// Ajoute un document (lien vers le fichier local)
-  Future<void> _addSolutionDocument() async {
+  Future<void> _pickDocument(List<ProjectDocument> documents, String category) async {
     final result = await FilePicker.pickFiles();
     if (result.isEmpty) return;
     final path = result.first.path;
@@ -1387,14 +1444,14 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
     }
     if (!mounted) return;
     setState(() {
-      _solutionDocuments.add(ProjectDocument(
+      documents.add(ProjectDocument(
         id: const Uuid().v4(),
         name: name,
         path: path,
         type: type,
         addedDate: DateTime.now(),
         fileSize: size,
-        category: 'solution',
+        category: category,
       ));
     });
   }
@@ -1621,7 +1678,15 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => GanttChartView(tasks: _ganttTasks),
+        builder: (context) => GanttChartView(
+          tasks: _ganttTasks,
+          isReadOnly: false,
+          onTasksChanged: (tasks) => setState(() {
+            _ganttTasks
+              ..clear()
+              ..addAll(tasks);
+          }),
+        ),
       ),
     );
   }

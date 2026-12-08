@@ -20,6 +20,29 @@ enum ProjectStatus {
   archived,        // Archivé
 }
 
+/// Changement de statut horodaté (historique du projet)
+class StatusChange extends Equatable {
+  final ProjectStatus status;
+  final DateTime date;
+
+  const StatusChange({required this.status, required this.date});
+
+  @override
+  List<Object?> get props => [status, date];
+
+  factory StatusChange.fromJson(Map<String, dynamic> json) => StatusChange(
+    status: ProjectStatusExtension.fromJsonString(
+      json['status'] as String? ?? 'draft',
+    ),
+    date: DateTime.tryParse(json['date'] as String? ?? '') ?? DateTime.now(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'status': status.toJsonString(),
+    'date': date.toIso8601String(),
+  };
+}
+
 /// Extension pour ProjectStatus
 extension ProjectStatusExtension on ProjectStatus {
   /// Obtient le nom du statut
@@ -215,6 +238,9 @@ class Project extends Equatable {
   /// Créé par (ID utilisateur)
   final String? createdBy;
 
+  /// Historique des changements de statut
+  final List<StatusChange>? statusHistory;
+
   const Project({
     this.id,
     required this.identification,
@@ -235,6 +261,7 @@ class Project extends Equatable {
     this.notes,
     this.tags,
     this.createdBy,
+    this.statusHistory,
   });
 
   @override
@@ -258,6 +285,7 @@ class Project extends Equatable {
     notes,
     tags,
     createdBy,
+    statusHistory,
   ];
 
   /// Crée un projet à partir d'un JSON
@@ -312,6 +340,9 @@ class Project extends Equatable {
       notes: json['notes'] as String?,
       tags: List<String>.from(json['tags'] as List? ?? []),
       createdBy: json['createdBy'] as String?,
+      statusHistory: (json['statusHistory'] as List? ?? [])
+          .map((e) => StatusChange.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
     );
   }
 
@@ -337,6 +368,8 @@ class Project extends Equatable {
       if (notes != null) 'notes': notes,
       if (tags != null) 'tags': tags,
       if (createdBy != null) 'createdBy': createdBy,
+      if (statusHistory != null)
+        'statusHistory': statusHistory!.map((e) => e.toJson()).toList(),
     };
   }
 
@@ -361,6 +394,7 @@ class Project extends Equatable {
     String? notes,
     List<String>? tags,
     String? createdBy,
+    List<StatusChange>? statusHistory,
   }) {
     return Project(
       id: id ?? this.id,
@@ -382,6 +416,7 @@ class Project extends Equatable {
       notes: notes ?? this.notes,
       tags: tags ?? this.tags,
       createdBy: createdBy ?? this.createdBy,
+      statusHistory: statusHistory ?? this.statusHistory,
     );
   }
 
@@ -594,9 +629,27 @@ class Project extends Equatable {
     ...(proposedSolution?.documents ?? []),
   ];
 
-  /// Obtient le pourcentage de complétion global
+  /// Avancement moyen des tâches du planning (0–100), hors tâches annulées.
+  /// `null` s'il n'y a aucune tâche à suivre.
+  double? get ganttProgress {
+    final tasks = (ganttTasks ?? const <GanttTask>[])
+        .where((t) => t.status != TaskStatus.cancelled)
+        .toList();
+    if (tasks.isEmpty) return null;
+    final total = tasks.fold<double>(
+      0,
+      (sum, t) => sum + (t.status == TaskStatus.completed ? 100 : (t.completionPercentage ?? 0)).clamp(0, 100),
+    );
+    return total / tasks.length;
+  }
+
+  /// Pourcentage de complétion global.
+  ///
+  /// Un projet terminé vaut 100 %. Sinon : complétude du dossier (6 rubriques
+  /// renseignées) et, dès que le planning contient des tâches, avancement réel
+  /// de ces tâches, pondérés à parts égales.
   double get completionPercentage {
-    // Calcul simplifié : moyenne des pourcentages de chaque section
+    if (status == ProjectStatus.completed) return 100;
     final sections = [
       identification.isComplete ? 1.0 : 0.0,
       (objective?.isNotEmpty ?? false) ? 1.0 : 0.0,
@@ -605,10 +658,10 @@ class Project extends Equatable {
       pricingProposal?.isEmpty == false ? 1.0 : 0.0,
       (ganttTasks?.isNotEmpty ?? false) ? 1.0 : 0.0,
     ];
-    
-    if (sections.isEmpty) return 0.0;
-    
-    return (sections.reduce((a, b) => a + b) / sections.length) * 100;
+    final docs = sections.reduce((a, b) => a + b) / sections.length * 100;
+    final progress = ganttProgress;
+    if (progress == null) return docs;
+    return (docs + progress) / 2;
   }
 
   @override

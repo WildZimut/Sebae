@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:equatable/equatable.dart';
@@ -35,6 +36,9 @@ class ProjectImage extends Equatable {
   /// Sous-dossier dans l'arborescence projet
   final String? subfolder;
 
+  /// Chemin du fichier sur le disque (une fois l'image sortie de la base)
+  final String? filePath;
+
   const ProjectImage({
     this.id,
     this.name,
@@ -46,6 +50,7 @@ class ProjectImage extends Equatable {
     this.position,
     this.category,
     this.subfolder,
+    this.filePath,
   });
 
   @override
@@ -60,6 +65,7 @@ class ProjectImage extends Equatable {
     position,
     category,
     subfolder,
+    filePath,
   ];
 
   /// Crée une image à partir d'un JSON
@@ -77,6 +83,7 @@ class ProjectImage extends Equatable {
       position: json['position'] as int? ?? 0,
       category: json['category'] as String? ?? 'general',
       subfolder: json['subfolder'] as String?,
+      filePath: json['filePath'] as String?,
     );
   }
 
@@ -93,6 +100,7 @@ class ProjectImage extends Equatable {
       if (position != null) 'position': position,
       if (category != null) 'category': category,
       if (subfolder != null) 'subfolder': subfolder,
+      if (filePath != null) 'filePath': filePath,
     };
   }
 
@@ -108,6 +116,7 @@ class ProjectImage extends Equatable {
     int? position,
     String? category,
     String? subfolder,
+    String? filePath,
   }) {
     return ProjectImage(
       id: id ?? this.id,
@@ -120,6 +129,7 @@ class ProjectImage extends Equatable {
       position: position ?? this.position,
       category: category ?? this.category,
       subfolder: subfolder ?? this.subfolder,
+      filePath: filePath ?? this.filePath,
     );
   }
 
@@ -143,6 +153,10 @@ class ProjectImage extends Equatable {
   /// Convertit les données base64 en Uint8List
   Uint8List get bytes {
     try {
+      if ((base64Data == null || base64Data!.isEmpty) && filePath != null) {
+        final file = File(filePath!);
+        return file.existsSync() ? file.readAsBytesSync() : Uint8List(0);
+      }
       if (base64Data == null) return Uint8List(0);
       // Retirer le préfixe data:... si présent
       final data = base64Data!.contains(',')
@@ -155,7 +169,9 @@ class ProjectImage extends Equatable {
   }
 
   /// Vérifie si l'image est valide
-  bool get isValid => (base64Data?.isNotEmpty ?? false) && (mimeType?.isNotEmpty ?? false);
+  bool get isValid =>
+      ((base64Data?.isNotEmpty ?? false) || (filePath?.isNotEmpty ?? false)) &&
+      (mimeType?.isNotEmpty ?? false);
 
   /// Obtient la taille en Ko
   double? get sizeKB => sizeBytes != null ? sizeBytes! / 1024 : null;
