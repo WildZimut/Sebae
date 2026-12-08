@@ -1194,52 +1194,72 @@ class _ProjectDetailState extends State<ProjectDetail> {
     ).then((_) => _loadProject());
   }
 
-  /// Affiche le dialogue de suppression
-  void _showDeleteDialog() {
-    showDialog<bool>(
+  /// Affiche le dialogue de suppression. Les fichiers du projet sur le disque
+  /// ne sont supprimés que si l'utilisateur le demande.
+  Future<void> _showDeleteDialog() async {
+    final project = _project;
+    if (project == null || project.id == null) return;
+    final root = project.folderPaths?['root'];
+    var deleteFiles = false;
+
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) {
-        return AlertDialog(
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
           title: const Text('Supprimer le projet'),
-          content: Text(
-            'Êtes-vous sûr de vouloir supprimer le projet "${_project!.affairName}" ? Cette action est irréversible.',
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Supprimer le projet "${project.affairName}" ? '
+                'Cette action est irréversible.',
+              ),
+              if (root != null && root.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: deleteFiles,
+                  onChanged: (v) => setDialogState(() => deleteFiles = v ?? false),
+                  title: const Text('Supprimer aussi le dossier et ses fichiers'),
+                  subtitle: Text(root),
+                ),
+              ],
+            ],
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context, false),
+              onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('Annuler'),
             ),
             ElevatedButton(
-              onPressed: () => Navigator.pop(context, true),
+              onPressed: () => Navigator.pop(dialogContext, true),
               style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
               child: const Text('Supprimer', style: TextStyle(color: Colors.white)),
             ),
           ],
-        );
-      },
-    ).then((confirmed) async {
-      if (confirmed == true && _project != null) {
-        final success = await _projectService.deleteProject(_project!.id!);
-        
-        if (!mounted) return;
-        if (success) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Projet supprimé avec succès'),
-              backgroundColor: Colors.green,
-            ),
-          );
-          Navigator.pop(context);
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Erreur lors de la suppression du projet'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-      }
-    });
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final success = await _projectService.deleteProject(
+      project.id!,
+      deleteFiles: deleteFiles,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(success
+            ? (deleteFiles
+                ? 'Projet et fichiers supprimés'
+                : 'Projet supprimé, fichiers conservés')
+            : 'Erreur lors de la suppression du projet'),
+        backgroundColor: success ? Colors.green : Colors.red,
+      ),
+    );
+    if (success) Navigator.pop(context);
   }
 
   /// Formate une date pour l'affichage

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 import '../models/project.dart';
 import '../models/project_identification.dart';
 import '../models/site_survey.dart';
@@ -74,42 +75,61 @@ class ProjectService extends ChangeNotifier {
     }
   }
 
-  /// Charge tous les projets depuis Hive
+  /// Écritures exécutées l'une après l'autre : deux sauvegardes rapprochées
+  /// ne s'entremêlent jamais.
+  Future<void> _queue = Future<void>.value();
+
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    final result = _queue.then((_) => action());
+    _queue = result.then<void>((_) {}, onError: (_) {});
+    return result;
+  }
+
+  Box<Project> get _box => Hive.box<Project>(_boxName);
+
+  /// Charge les projets. Les enregistrements des anciennes versions (clé
+  /// numérique, sans identifiant ni date de création) sont réparés et
+  /// ré-enregistrés sous leur identifiant : on écrit la nouvelle entrée avant
+  /// de supprimer l'ancienne, donc une interruption ne perd rien.
   Future<void> _loadProjects() async {
-    final box = Hive.box<Project>(_boxName);
-    final projectList = box.values.toList();
-    
-    // Trier par date de création (plus récent en premier)
-    _projects = projectList
-      ..sort((a, b) => (b.createdDate ?? DateTime(0)).compareTo(a.createdDate ?? DateTime(0)));
+    final seen = <String>{};
+    final loaded = <Project>[];
+    for (final entry in _box.toMap().entries) {
+      var project = entry.value;
+      var repaired = false;
+      final id = project.id;
+      if (id == null || id.isEmpty || !seen.add(id)) {
+        project = project.copyWith(id: const Uuid().v4());
+        seen.add(project.id!);
+        repaired = true;
+      }
+      if (project.createdDate == null ||
+          project.status == null ||
+          project.priority == null) {
+        project = project.copyWith(
+          createdDate: project.createdDate ?? project.modifiedDate ?? DateTime.now(),
+          status: project.status ?? ProjectStatus.draft,
+          priority: project.priority ?? ProjectPriority.medium,
+        );
+        repaired = true;
+      }
+      if (repaired || entry.key != project.id) {
+        await _box.put(project.id, project);
+        if (entry.key != project.id) await _box.delete(entry.key);
+      }
+      loaded.add(project);
+    }
+    _projects = loaded..sort(_byCreationDesc);
   }
 
-  /// Sauvegarde tous les projets dans Hive
-  Future<void> _saveProjects() async {
-    await _ensureBoxOpen();
-    final box = Hive.box<Project>(_boxName);
-    
-    // Effacer et réécrire tous les projets
-    await box.clear();
-    
-    for (final project in _projects) {
-      await box.add(project);
-    }
-  }
+  static int _byCreationDesc(Project a, Project b) =>
+      (b.createdDate ?? DateTime(0)).compareTo(a.createdDate ?? DateTime(0));
 
-  /// Sauvegarde un projet individuellement
-  Future<void> _saveProject(Project project) async {
+  /// Enregistre un seul projet, sous son identifiant.
+  Future<void> _saveProject(Project project) => _serialized(() async {
     await _ensureBoxOpen();
-    final box = Hive.box<Project>(_boxName);
-    
-    // Trouver et remplacer le projet existant
-    final index = _projects.indexWhere((p) => p.id == project.id);
-    if (index >= 0) {
-      await box.putAt(index, project);
-    } else {
-      await box.add(project);
-    }
-  }
+    await _box.put(project.id, project);
+  });
 
   // ============================================
   // GETTERS
@@ -190,46 +210,37 @@ class ProjectService extends ChangeNotifier {
       objective: objective,
     );
 
-    // Ajouter à la liste
+    // Sauvegarder d'abord : la liste n'est modifiée qu'une fois l'écriture faite
+    await _saveProject(project);
     _projects.insert(0, project);
-    
-    // Sauvegarder
-    await _saveProjects();
-    
+
     // Mettre à jour le dernier projet utilisé
     final prefs = await SharedPreferences.getInstance();
-    if (project.id != null) {
-      await prefs.setString(_lastProjectIdKey, project.id!);
-    }
-    
+    await prefs.setString(_lastProjectIdKey, project.id!);
+
     notifyListeners();
-    
+
     return project;
   }
 
   /// Met à jour un projet existant
   Future<Project> updateProject(Project project) async {
     final index = _projects.indexWhere((p) => p.id == project.id);
-    
-    if (index < 0) {
+
+    if (project.id == null || index < 0) {
       throw Exception('Projet non trouvé: ${project.id}');
     }
-    
-    // Mettre à jour le projet dans la liste
-    _projects[index] = project;
-    
-    // Sauvegarder
-    await _saveProject(project);
-    
-    // Mettre à jour le dernier projet utilisé
+
+    final saved = project.copyWith(modifiedDate: DateTime.now());
+    await _saveProject(saved);
+    _projects[index] = saved;
+
     final prefs = await SharedPreferences.getInstance();
-    if (project.id != null) {
-      await prefs.setString(_lastProjectIdKey, project.id!);
-    }
-    
+    await prefs.setString(_lastProjectIdKey, saved.id!);
+
     notifyListeners();
-    
-    return project;
+
+    return saved;
   }
 
   /// Met à jour partiellement un projet
@@ -249,6 +260,10 @@ class ProjectService extends ChangeNotifier {
     DateTime? actualEndDate,
     String? notes,
     List<String>? tags,
+
+    /// Champs à vider (`null` seul ne change rien) : objective, notes, tags,
+    /// startDate, endDate, actualStartDate, actualEndDate.
+    Set<String> clearFields = const {},
   }) async {
     final project = getProject(projectId);
     
@@ -274,56 +289,53 @@ class ProjectService extends ChangeNotifier {
       modifiedDate: DateTime.now(),
     );
     
-    return await updateProject(updatedProject);
+    if (clearFields.isEmpty) return await updateProject(updatedProject);
+
+    // `copyWith` ne sait pas effacer une valeur : on repasse par le JSON.
+    final json = updatedProject.toJson()
+      ..removeWhere((key, _) => clearFields.contains(key));
+    return await updateProject(Project.fromJson(json));
   }
 
-  /// Supprime un projet
-  Future<bool> deleteProject(String projectId) async {
+  /// Supprime un projet.
+  ///
+  /// Les dossiers et fichiers du projet sur le disque sont **conservés**,
+  /// sauf si [deleteFiles] est vrai.
+  Future<bool> deleteProject(String projectId, {bool deleteFiles = false}) async {
     final index = _projects.indexWhere((p) => p.id == projectId);
-    
-    if (index < 0) {
-      return false;
-    }
-    
-    // Supprimer le dossier du projet
+    if (index < 0) return false;
+
     final project = _projects[index];
-    await _fileStorageService.deleteProjectFolders(project);
-    
-    // Supprimer de la liste
+    await _serialized(() async {
+      await _ensureBoxOpen();
+      await _box.delete(projectId);
+    });
     _projects.removeAt(index);
-    
-    // Sauvegarder
-    await _saveProjects();
-    
-    // Si c'était le dernier projet utilisé, le supprimer
+
+    if (deleteFiles) {
+      await _fileStorageService.deleteProjectFolders(project);
+    }
+
     final prefs = await SharedPreferences.getInstance();
-    final lastProjectId = prefs.getString(_lastProjectIdKey);
-    if (lastProjectId == projectId) {
+    if (prefs.getString(_lastProjectIdKey) == projectId) {
       await prefs.remove(_lastProjectIdKey);
     }
-    
+
     notifyListeners();
-    
     return true;
   }
 
-  /// Supprime tous les projets
+  /// Supprime tous les projets (les fichiers sur le disque sont conservés).
   Future<void> deleteAllProjects() async {
-    // Supprimer tous les dossiers
-    for (final project in _projects) {
-      await _fileStorageService.deleteProjectFolders(project);
-    }
-    
-    // Vider la liste
+    await _serialized(() async {
+      await _ensureBoxOpen();
+      await _box.clear();
+    });
     _projects.clear();
-    
-    // Sauvegarder
-    await _saveProjects();
-    
-    // Supprimer le dernier projet utilisé
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_lastProjectIdKey);
-    
+
     notifyListeners();
   }
 
@@ -487,7 +499,10 @@ class ProjectService extends ChangeNotifier {
       'byPriority': byPriority,
       'totalImages': totalImages,
       'totalDocuments': totalDocuments,
-      'completionPercentage': _projects.fold(0.0, (sum, p) => sum + p.completionPercentage) / _projects.length,
+      'completionPercentage': _projects.isEmpty
+          ? 0.0
+          : _projects.fold(0.0, (sum, p) => sum + p.completionPercentage) /
+              _projects.length,
     };
   }
 
@@ -509,38 +524,59 @@ class ProjectService extends ChangeNotifier {
     return json.encode(_projects.map((p) => p.toJson()).toList());
   }
 
+  /// Prépare un projet importé : identifiant unique (un projet déjà présent
+  /// n'est jamais écrasé ni dupliqué avec le même identifiant).
+  Project _prepareImported(Map<String, dynamic> json) {
+    var project = Project.fromJson(json);
+    final id = project.id;
+    if (id == null || id.isEmpty || getProject(id) != null) {
+      project = project.copyWith(id: const Uuid().v4());
+    }
+    return project.copyWith(
+      createdDate: project.createdDate ?? DateTime.now(),
+      status: project.status ?? ProjectStatus.draft,
+      priority: project.priority ?? ProjectPriority.medium,
+    );
+  }
+
   /// Importe un projet depuis JSON
   Future<Project> importProject(String jsonString) async {
-    final projectJson = json.decode(jsonString) as Map<String, dynamic>;
-    final project = Project.fromJson(projectJson);
-    
-    // Ajouter à la liste
+    final decoded = json.decode(jsonString);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Fichier de projet invalide');
+    }
+    final project = _prepareImported(decoded);
+    await _saveProject(project);
     _projects.insert(0, project);
-    
-    // Sauvegarder
-    await _saveProjects();
-    
+    _projects.sort(_byCreationDesc);
     notifyListeners();
-    
     return project;
   }
 
-  /// Importe plusieurs projets depuis JSON
+  /// Importe plusieurs projets depuis JSON. Rien n'est ajouté si le fichier
+  /// contient une entrée invalide.
   Future<int> importMultipleProjects(String jsonString) async {
-    final projectsJson = json.decode(jsonString) as List;
-    final newProjects = projectsJson
-        .map((pj) => Project.fromJson(pj as Map<String, dynamic>))
-        .toList();
-    
-    // Ajouter à la liste (au début)
-    _projects.insertAll(0, newProjects);
-    
-    // Sauvegarder
-    await _saveProjects();
-    
+    final decoded = json.decode(jsonString);
+    if (decoded is! List || decoded.any((e) => e is! Map<String, dynamic>)) {
+      throw const FormatException('Fichier de projets invalide');
+    }
+    final imported = <Project>[];
+    for (final entry in decoded) {
+      final project = _prepareImported(entry as Map<String, dynamic>);
+      // Les identifiants du lot doivent aussi être distincts entre eux.
+      final unique = imported.any((p) => p.id == project.id)
+          ? project.copyWith(id: const Uuid().v4())
+          : project;
+      imported.add(unique);
+    }
+    for (final project in imported) {
+      await _saveProject(project);
+    }
+    _projects
+      ..insertAll(0, imported)
+      ..sort(_byCreationDesc);
     notifyListeners();
-    
-    return newProjects.length;
+    return imported.length;
   }
 
   // ============================================

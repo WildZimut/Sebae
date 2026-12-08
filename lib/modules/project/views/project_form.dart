@@ -233,7 +233,10 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
     );
     
     // Créer l'état des lieux
+    final previous = _isEditing ? _project : null;
     final siteSurvey = SiteSurvey(
+      images: previous?.siteSurvey?.images ?? const [],
+      documents: previous?.siteSurvey?.documents ?? const [],
       description: _siteSurveyDescriptionController.text,
       siteName: _siteSurveySiteNameController.text.isEmpty ? null : _siteSurveySiteNameController.text,
       siteAddress: _siteSurveySiteAddressController.text.isEmpty ? null : _siteSurveySiteAddressController.text,
@@ -247,6 +250,8 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
     
     // Créer la solution proposée
     final proposedSolution = ProposedSolution(
+      images: previous?.proposedSolution?.images ?? const [],
+      documents: previous?.proposedSolution?.documents ?? const [],
       description: _proposedSolutionDescriptionController.text,
       benefits: _proposedSolutionBenefits,
       technicalFeatures: _proposedSolutionFeatures,
@@ -259,14 +264,15 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
     );
     
     // Créer la proposition tarifaire
-    final pricingProposal = PricingProposal(
+    final pricingProposal = (previous?.pricingProposal ?? const PricingProposal()).copyWith(
       title: _pricingTitleController.text,
       description: _pricingDescriptionController.text.isEmpty ? null : _pricingDescriptionController.text,
     );
     
     // Créer le projet
-    final project = Project(
-      id: _isEditing ? _project!.id : null,
+    // En édition, on part du projet existant : dates, dossiers, notes et
+    // étiquettes que le formulaire ne montre pas sont conservés.
+    final project = (previous ?? _project!).copyWith(
       identification: identification,
       objective: _objectiveController.text,
       siteSurvey: siteSurvey,
@@ -277,13 +283,13 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
       priority: _selectedPriority,
       startDate: _startDate,
       endDate: _endDate,
-      createdBy: 'current_user', // À adapter avec l'utilisateur connecté
     );
     
     try {
       Project savedProject;
       if (_isEditing) {
         savedProject = await _projectService.updateProject(project);
+        if (!mounted) return;
       } else {
         savedProject = await _projectService.createProject(
           iv: identification.iv ?? '',
