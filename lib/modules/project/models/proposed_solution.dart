@@ -85,7 +85,7 @@ class ProposedSolution extends Equatable {
       documents: documentsJson
           .map((doc) => ProjectDocument.fromJson(doc as Map<String, dynamic>))
           .toList(),
-      estimatedCost: json['estimatedCost'] as double?,
+      estimatedCost: (json['estimatedCost'] as num?)?.toDouble(),
       estimatedDurationDays: json['estimatedDurationDays'] as int?,
       suppliers: List<String>.from(suppliersJson),
       proposedProducts: List<String>.from(proposedProductsJson),

@@ -134,10 +134,10 @@ class PricingItem extends Equatable {
       type: PricingItemTypeExtension.fromJsonString(
         json['type'] as String? ?? 'product',
       ),
-      quantity: json['quantity'] as double? ?? 1,
-      unitPrice: json['unitPrice'] as double? ?? 0,
-      vatRate: json['vatRate'] as double? ?? 20,
-      discount: json['discount'] as double? ?? 0,
+      quantity: (json['quantity'] as num?)?.toDouble() ?? 1,
+      unitPrice: (json['unitPrice'] as num?)?.toDouble() ?? 0,
+      vatRate: (json['vatRate'] as num?)?.toDouble() ?? 20,
+      discount: (json['discount'] as num?)?.toDouble() ?? 0,
       category: json['category'] as String?,
       supplier: json['supplier'] as String?,
       reference: json['reference'] as String?,
@@ -311,7 +311,7 @@ class PricingProposal extends Equatable {
           : null,
       proposalNumber: json['proposalNumber'] as String?,
       status: json['status'] as String?,
-      marginRate: json['marginRate'] as double?,
+      marginRate: (json['marginRate'] as num?)?.toDouble(),
     );
   }
 
