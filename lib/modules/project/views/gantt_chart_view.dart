@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../models/gantt_checks.dart';
 import '../models/gantt_task.dart';
 import 'gantt_task_dialog.dart' show formatGanttDate;
 
@@ -46,10 +47,14 @@ class GanttChartView extends StatefulWidget {
   final List<GanttTask> tasks;
   final bool isReadOnly;
 
+  /// Appelé quand une barre est déplacée à la souris (mode édition seulement)
+  final ValueChanged<List<GanttTask>>? onTasksChanged;
+
   const GanttChartView({
     super.key,
     required this.tasks,
     this.isReadOnly = true,
+    this.onTasksChanged,
   });
 
   @override
@@ -64,17 +69,26 @@ class _GanttChartViewState extends State<GanttChartView> {
   double _zoomLevel = 1.0;
   late GanttRange _range;
   String? _selectedId;
+  late List<GanttTask> _tasks;
+
+  /// Décalage (en pixels) de la barre en cours de déplacement
+  String? _dragId;
+  double _dragDx = 0;
+
+  bool get _editable => !widget.isReadOnly && widget.onTasksChanged != null;
 
   @override
   void initState() {
     super.initState();
-    _range = GanttRange.fromTasks(widget.tasks);
+    _tasks = List<GanttTask>.from(widget.tasks);
+    _range = GanttRange.fromTasks(_tasks);
   }
 
   @override
   void didUpdateWidget(covariant GanttChartView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _range = GanttRange.fromTasks(widget.tasks);
+    _tasks = List<GanttTask>.from(widget.tasks);
+    _range = GanttRange.fromTasks(_tasks);
   }
 
   bool _isDated(GanttTask t) => t.startDate != null || t.endDate != null;
@@ -84,7 +98,7 @@ class _GanttChartViewState extends State<GanttChartView> {
 
   @override
   Widget build(BuildContext context) {
-    final tasks = widget.tasks;
+    final tasks = _tasks;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Diagramme de GANTT'),
@@ -115,6 +129,7 @@ class _GanttChartViewState extends State<GanttChartView> {
           : Column(
               children: [
                 _buildLegend(),
+                _buildIssues(),
                 const Divider(height: 1),
                 Expanded(child: LayoutBuilder(builder: _buildChart)),
                 if (_selectedId != null) _buildDetails(),
@@ -124,7 +139,7 @@ class _GanttChartViewState extends State<GanttChartView> {
   }
 
   Widget _buildChart(BuildContext context, BoxConstraints constraints) {
-    final tasks = widget.tasks;
+    final tasks = _tasks;
     final available = math.max(200.0, constraints.maxWidth - _nameWidth);
     final fitPpd = math.max(6.0, available / _range.days);
     final ppd = fitPpd * _zoomLevel;
@@ -235,7 +250,7 @@ class _GanttChartViewState extends State<GanttChartView> {
     double Function(DateTime) xOf,
   ) {
     final top = _axisHeight + row * _rowHeight + 6;
-    final left = xOf(_startOf(t));
+    final left = xOf(_startOf(t)) + (_dragId != null && _dragId == t.id ? _dragDx : 0.0);
     final selected = t.id != null && t.id == _selectedId;
     final base = Color(t.status?.colorValue ?? 0xFF9E9E9E);
     final progress = ((t.completionPercentage ?? 0).clamp(0, 100)) / 100.0;
@@ -245,6 +260,22 @@ class _GanttChartViewState extends State<GanttChartView> {
         left: left + ppd / 2 - 11,
         top: top,
         child: GestureDetector(
+          onHorizontalDragStart: _editable
+              ? (_) => setState(() {
+                  _dragId = t.id;
+                  _dragDx = 0;
+                })
+              : null,
+          onHorizontalDragUpdate: _editable
+              ? (d) => setState(() => _dragDx += d.delta.dx)
+              : null,
+          onHorizontalDragEnd: _editable ? (_) => _finishDrag(t, ppd) : null,
+          onHorizontalDragCancel: _editable
+              ? () => setState(() {
+                  _dragId = null;
+                  _dragDx = 0;
+                })
+              : null,
           onTap: () => setState(() => _selectedId = t.id),
           child: Tooltip(
             message: '${t.name ?? ''} — ${formatGanttDate(t.startDate)}',
@@ -272,6 +303,22 @@ class _GanttChartViewState extends State<GanttChartView> {
       left: left,
       top: top,
       child: GestureDetector(
+        onHorizontalDragStart: _editable
+            ? (_) => setState(() {
+                _dragId = t.id;
+                _dragDx = 0;
+              })
+            : null,
+        onHorizontalDragUpdate: _editable
+            ? (d) => setState(() => _dragDx += d.delta.dx)
+            : null,
+        onHorizontalDragEnd: _editable ? (_) => _finishDrag(t, ppd) : null,
+        onHorizontalDragCancel: _editable
+            ? () => setState(() {
+                _dragId = null;
+                _dragDx = 0;
+              })
+            : null,
         onTap: () => setState(() => _selectedId = t.id),
         child: Tooltip(
           message:
@@ -327,9 +374,28 @@ class _GanttChartViewState extends State<GanttChartView> {
     );
   }
 
+  /// Termine le déplacement d'une barre : décale les dates (au jour près)
+  void _finishDrag(GanttTask t, double ppd) {
+    final days = (_dragDx / ppd).round();
+    setState(() {
+      _dragId = null;
+      _dragDx = 0;
+      if (days == 0) return;
+      final shift = Duration(days: days);
+      final updated = t.copyWith(
+        startDate: t.startDate?.add(shift),
+        endDate: t.endDate?.add(shift),
+      );
+      final i = _tasks.indexWhere((x) => x.id == t.id);
+      if (i >= 0) _tasks[i] = updated;
+      _range = GanttRange.fromTasks(_tasks);
+    });
+    widget.onTasksChanged?.call(List<GanttTask>.from(_tasks));
+  }
+
   Widget _buildDetails() {
     GanttTask? t;
-    for (final x in widget.tasks) {
+    for (final x in _tasks) {
       if (x.id == _selectedId) t = x;
     }
     if (t == null) return const SizedBox.shrink();
@@ -343,6 +409,29 @@ class _GanttChartViewState extends State<GanttChartView> {
         '${dated ? ' · ${formatGanttDate(t.startDate)} → ${formatGanttDate(t.endDate)}' : ' · non planifiée'}'
         '${(t.assignee ?? '').isNotEmpty ? ' · ${t.assignee}' : ''}',
         style: const TextStyle(fontSize: 12),
+      ),
+    );
+  }
+
+  Widget _buildIssues() {
+    final issues = ganttIssues(_tasks);
+    if (issues.isEmpty) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      color: Colors.orange.shade50,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final i in issues)
+            Row(
+              children: [
+                const Icon(Icons.warning_amber, size: 14, color: Colors.orange),
+                const SizedBox(width: 6),
+                Expanded(child: Text(i, style: const TextStyle(fontSize: 12))),
+              ],
+            ),
+        ],
       ),
     );
   }

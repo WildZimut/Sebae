@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart' show BuildContext;
 import 'package:pdf/pdf.dart';
@@ -241,4 +242,179 @@ List<pw.Widget> _content(Project p) {
     );
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Offre commerciale (document destiné au client) et export du chiffrage
+// ---------------------------------------------------------------------------
+
+/// Enregistre l'offre commerciale en PDF.
+Future<void> exportOfferPdf(BuildContext context, Project project) async {
+  final bytes = await buildOfferPdf(project);
+  if (!context.mounted) return;
+  await saveBytesFile(
+    context,
+    fileName: 'Offre ${project.affairName ?? project.id ?? ''}'.trim(),
+    extension: 'pdf',
+    mimeType: 'application/pdf',
+    bytes: bytes,
+  );
+}
+
+/// Offre destinée au client : objet, solution, lignes chiffrées, totaux,
+/// conditions de paiement et durée de validité. Aucune donnée interne
+/// (statut, priorité, planning, notes) n'y figure.
+Future<Uint8List> buildOfferPdf(Project p, {DateTime? now}) async {
+  final theme = await pdfTheme();
+  final doc = pw.Document();
+  final date = now ?? DateTime.now();
+  doc.addPage(
+    pw.MultiPage(
+      theme: theme,
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(36),
+      maxPages: 50,
+      footer: (c) => pw.Align(
+        alignment: pw.Alignment.centerRight,
+        child: pw.Text(
+          'Page ${c.pageNumber} / ${c.pagesCount}',
+          style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+        ),
+      ),
+      build: (_) => _offerContent(p, date),
+    ),
+  );
+  return doc.save();
+}
+
+List<pw.Widget> _offerContent(Project p, DateTime date) {
+  final proposal = p.pricingProposal ?? const PricingProposal();
+  final items = proposal.items ?? const <PricingItem>[];
+  final totals = PricingProposal(items: items);
+  final validity = proposal.validityDays ?? 30;
+  final number = (proposal.proposalNumber ?? '').isNotEmpty
+      ? proposal.proposalNumber
+      : p.identification.projectNumber;
+  final sol = p.proposedSolution;
+  final out = <pw.Widget>[];
+
+  out.add(
+    pw.Text(
+      proposal.title?.isNotEmpty == true ? proposal.title! : 'Offre commerciale',
+      style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold),
+    ),
+  );
+  out.add(pw.SizedBox(height: 8));
+  out.add(_kv('Client', p.clientName));
+  out.add(_kv('Affaire', p.affairName));
+  out.add(_kv('Référence client', p.identification.clientReference));
+  out.add(_kv('Offre n°', number));
+  out.add(_kv('Date', _date(date)));
+  out.add(_kv('Validité', '$validity jours (jusqu\'au ${_date(date.add(Duration(days: validity)))})'));
+  out.add(_kv('Interlocuteur', p.ivName));
+
+  if ((proposal.description ?? '').trim().isNotEmpty) {
+    out.add(_h('Objet'));
+    out.add(_text(proposal.description!));
+  } else if ((p.objective ?? '').trim().isNotEmpty) {
+    out.add(_h('Objet'));
+    out.add(_text(p.objective!));
+  }
+
+  if (sol != null && sol.description.trim().isNotEmpty) {
+    out.add(_h('Solution proposée'));
+    out.add(_text(sol.description));
+    out.addAll(_bullets('Bénéfices', sol.benefits));
+  }
+
+  out.add(_h('Chiffrage'));
+  if (items.isEmpty) {
+    out.add(_text('Aucune ligne chiffrée.'));
+  } else {
+    out.add(
+      _table(
+        const ['Désignation', 'Qté', 'PU HT', 'Remise', 'TVA', 'Total HT'],
+        [
+          for (final i in items)
+            [
+              i.name ?? '',
+              '${i.quantity ?? 0}',
+              _eur(i.unitPrice),
+              '${i.discount ?? 0} %',
+              '${i.vatRate ?? 0} %',
+              _eur(i.amountExcludingVat),
+            ],
+        ],
+        widths: const {0: pw.FlexColumnWidth(4)},
+      ),
+    );
+    out.add(pw.SizedBox(height: 6));
+    out.add(
+      pw.Align(
+        alignment: pw.Alignment.centerRight,
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.end,
+          children: [
+            _text('Total HT : ${_eur(totals.totalExcludingVat)}'),
+            _text('TVA : ${_eur(totals.totalVat)}'),
+            pw.Text(
+              'Total TTC : ${_eur(totals.totalIncludingVat)}',
+              style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  final payment = proposal.paymentTerms ?? const <String>[];
+  if (payment.isNotEmpty) {
+    out.add(_h('Conditions de paiement'));
+    for (final t in payment) {
+      out.add(_text('•  $t'));
+    }
+  }
+  if ((proposal.generalTerms ?? '').trim().isNotEmpty) {
+    out.add(_h('Conditions générales'));
+    out.add(_text(proposal.generalTerms!));
+  }
+  return out;
+}
+
+/// Lignes de chiffrage au format CSV (séparateur « ; », ouvrable dans Excel).
+String pricingCsv(Project p) {
+  String q(Object? v) => '"${(v ?? '').toString().replaceAll('"', '""')}"';
+  String n(double? v) => (v ?? 0).toStringAsFixed(2).replaceAll('.', ',');
+  final rows = <String>[
+    ['Désignation', 'Type', 'Quantité', 'PU HT', 'Remise %', 'TVA %', 'Total HT', 'Total TTC', 'Fournisseur', 'Référence']
+        .map(q)
+        .join(';'),
+  ];
+  for (final i in p.pricingProposal?.items ?? const <PricingItem>[]) {
+    rows.add([
+      q(i.name),
+      q(i.type == null ? '' : PricingItemTypeExtension(i.type!).name),
+      q(n(i.quantity)),
+      q(n(i.unitPrice)),
+      q(n(i.discount)),
+      q(n(i.vatRate)),
+      q(n(i.amountExcludingVat)),
+      q(n(i.amountIncludingVat)),
+      q(i.supplier),
+      q(i.reference),
+    ].join(';'));
+  }
+  return rows.join('\r\n');
+}
+
+/// Enregistre le chiffrage en CSV (avec marque UTF-8 pour Excel).
+Future<void> exportPricingCsv(BuildContext context, Project project) async {
+  final bytes = Uint8List.fromList([0xEF, 0xBB, 0xBF, ...utf8.encode(pricingCsv(project))]);
+  await saveBytesFile(
+    context,
+    fileName: 'Chiffrage ${project.affairName ?? project.id ?? ''}'.trim(),
+    extension: 'csv',
+    mimeType: 'text/csv',
+    bytes: bytes,
+  );
 }

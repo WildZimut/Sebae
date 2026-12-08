@@ -170,10 +170,17 @@ class _ProjectDetailState extends State<ProjectDetail> {
               icon: const Icon(Icons.history),
               onPressed: _showStatusHistory,
             ),
-            IconButton(
-              tooltip: 'Exporter la fiche en PDF',
-              icon: const Icon(Icons.picture_as_pdf),
-              onPressed: () => exportProjectPdf(context, _project!),
+            PopupMenuButton<String>(
+              tooltip: 'Exports et actions',
+              icon: const Icon(Icons.more_vert),
+              onSelected: _onMenuAction,
+              itemBuilder: (context) => const [
+                PopupMenuItem(value: 'sheet', child: Text('Fiche projet (PDF)')),
+                PopupMenuItem(value: 'offer', child: Text('Offre client (PDF)')),
+                PopupMenuItem(value: 'csv', child: Text('Chiffrage (CSV)')),
+                PopupMenuDivider(),
+                PopupMenuItem(value: 'duplicate', child: Text('Dupliquer comme modèle')),
+              ],
             ),
             // Statut
             PopupMenuButton<ProjectStatus>(
@@ -1207,6 +1214,33 @@ class _ProjectDetailState extends State<ProjectDetail> {
 
   /// Affiche le dialogue de suppression. Les fichiers du projet sur le disque
   /// ne sont supprimés que si l'utilisateur le demande.
+  Future<void> _onMenuAction(String action) async {
+    final p = _project;
+    if (p == null) return;
+    switch (action) {
+      case 'sheet':
+        await exportProjectPdf(context, p);
+      case 'offer':
+        await exportOfferPdf(context, p);
+      case 'csv':
+        await exportPricingCsv(context, p);
+      case 'duplicate':
+        final messenger = ScaffoldMessenger.of(context);
+        final navigator = Navigator.of(context);
+        try {
+          final copy = await _projectService.duplicateProject(p.id!);
+          messenger.showSnackBar(
+            const SnackBar(content: Text('Copie créée (brouillon)')),
+          );
+          navigator.pushReplacement(
+            MaterialPageRoute(builder: (_) => ProjectDetail(projectId: copy.id!)),
+          );
+        } catch (e) {
+          messenger.showSnackBar(SnackBar(content: Text('Duplication impossible : $e')));
+        }
+    }
+  }
+
   /// Affiche l'historique des statuts et les dates réelles
   void _showStatusHistory() {
     final p = _project;

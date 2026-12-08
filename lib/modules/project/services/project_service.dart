@@ -224,6 +224,67 @@ class ProjectService extends ChangeNotifier {
     return project;
   }
 
+  /// Duplique un projet pour servir de modèle : même contenu (objectif,
+  /// solution, chiffrage, planning), mais nouveau numéro d'identité, statut
+  /// « brouillon », avancement remis à zéro, sans dossier, image ni document.
+  Future<Project> duplicateProject(String projectId) async {
+    final source = getProject(projectId);
+    if (source == null) {
+      throw Exception('Projet non trouvé: $projectId');
+    }
+    final json = Map<String, dynamic>.from(
+      jsonDecode(jsonEncode(source.toJson())) as Map,
+    );
+    for (final key in const [
+      'id',
+      'folderPaths',
+      'actualStartDate',
+      'actualEndDate',
+      'statusHistory',
+      'createdDate',
+      'modifiedDate',
+    ]) {
+      json.remove(key);
+    }
+    final identification = Map<String, dynamic>.from(
+      json['identification'] as Map? ?? const {},
+    )..remove('projectNumber');
+    identification['affairName'] =
+        '${source.affairName ?? 'Projet'} (copie)';
+    json['identification'] = identification;
+    for (final section in const ['siteSurvey', 'proposedSolution']) {
+      final map = json[section];
+      if (map is Map) {
+        map['images'] = <dynamic>[];
+        map['documents'] = <dynamic>[];
+      }
+    }
+    final tasks = json['ganttTasks'];
+    if (tasks is List) {
+      for (final t in tasks) {
+        if (t is Map) {
+          t['status'] = TaskStatus.notStarted.toJsonString();
+          t['completionPercentage'] = 0;
+          t.remove('actualStartDate');
+          t.remove('actualEndDate');
+        }
+      }
+    }
+
+    final now = DateTime.now();
+    final copy = Project.fromJson(json).copyWith(
+      id: const Uuid().v4(),
+      status: ProjectStatus.draft,
+      statusHistory: [StatusChange(status: ProjectStatus.draft, date: now)],
+      createdDate: now,
+      modifiedDate: now,
+    );
+    await _saveProject(copy);
+    _projects.insert(0, copy);
+    notifyListeners();
+    return copy;
+  }
+
   /// Met à jour un projet existant
   Future<Project> updateProject(Project project) async {
     final index = _projects.indexWhere((p) => p.id == project.id);

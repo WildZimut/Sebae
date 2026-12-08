@@ -95,6 +95,9 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
 
   final _pricingTitleController = TextEditingController();
   final _pricingDescriptionController = TextEditingController();
+  final _validityController = TextEditingController();
+  final _paymentTermsController = TextEditingController();
+  final _generalTermsController = TextEditingController();
 
   /// Planning (GANTT)
   final List<GanttTask> _ganttTasks = [];
@@ -138,6 +141,9 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
     _proposedSolutionDuration,
     _pricingTitleController.text,
     _pricingDescriptionController.text,
+    _validityController.text,
+    _paymentTermsController.text,
+    _generalTermsController.text,
     _pricingItems.map((i) => i.toJson()).toList(),
     _solutionImages.map((i) => i.id).toList(),
     _siteImages.map((i) => i.id).toList(),
@@ -201,6 +207,9 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
     _proposedSolutionComparisonController.dispose();
     _pricingTitleController.dispose();
     _pricingDescriptionController.dispose();
+    _validityController.dispose();
+    _paymentTermsController.dispose();
+    _generalTermsController.dispose();
   }
 
   /// Initialise avec un nouveau projet
@@ -268,6 +277,11 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
       _pricingTitleController.text = project.pricingProposal?.title ?? '';
       _pricingDescriptionController.text = project.pricingProposal?.description ?? '';
       
+      _validityController.text =
+          project.pricingProposal?.validityDays?.toString() ?? '';
+      _paymentTermsController.text =
+          (project.pricingProposal?.paymentTerms ?? const <String>[]).join('\n');
+      _generalTermsController.text = project.pricingProposal?.generalTerms ?? '';
       _pricingItems.addAll(project.pricingProposal?.items ?? []);
       _solutionImages.addAll(project.proposedSolution?.images ?? []);
       _siteImages.addAll(project.siteSurvey?.images ?? []);
@@ -339,6 +353,15 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
     final pricingProposal = (previous?.pricingProposal ?? const PricingProposal()).copyWith(
       title: _pricingTitleController.text,
       items: List<PricingItem>.from(_pricingItems),
+      validityDays: int.tryParse(_validityController.text.trim()),
+      paymentTerms: _paymentTermsController.text
+          .split('\n')
+          .map((l) => l.trim())
+          .where((l) => l.isNotEmpty)
+          .toList(),
+      generalTerms: _generalTermsController.text.trim().isEmpty
+          ? null
+          : _generalTermsController.text.trim(),
       description: _pricingDescriptionController.text.isEmpty ? null : _pricingDescriptionController.text,
     );
     
@@ -1210,6 +1233,49 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
               }),
             ),
             const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Conditions de l\'offre',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _validityController,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Validité de l\'offre',
+                        suffixText: 'jours',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _paymentTermsController,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Conditions de paiement (une par ligne)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _generalTermsController,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Conditions générales',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
 
             _buildAttachments(_solutionImages, _solutionDocuments, 'solution'),
           ],
@@ -1612,7 +1678,15 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => GanttChartView(tasks: _ganttTasks),
+        builder: (context) => GanttChartView(
+          tasks: _ganttTasks,
+          isReadOnly: false,
+          onTasksChanged: (tasks) => setState(() {
+            _ganttTasks
+              ..clear()
+              ..addAll(tasks);
+          }),
+        ),
       ),
     );
   }
