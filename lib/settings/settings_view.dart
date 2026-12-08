@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../core/storage/hive_service.dart';
+import '../modules/project/services/project_settings_service.dart';
+import '../modules/project/widgets/project_settings_dialog.dart';
 
 /// Paramètres de la plateforme Sebae.
 class SettingsView extends StatelessWidget {
@@ -94,8 +96,70 @@ class SettingsView extends StatelessWidget {
               'Contrat Maintenance, Gestion de Projets.',
             ),
           ),
+          const Divider(height: 32),
+          // Paramètres du module Projet
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'Module Gestion de Projet',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          FutureBuilder<String?>(
+            future: _getProjectBasePath(),
+            builder: (context, snapshot) {
+              final basePath = snapshot.data ?? 
+                'C:\\Users\\72904\\OneDrive - Grundfos\\1 - Service\\4 - PROJET - INSTALL';
+              return ListTile(
+                leading: Icon(Icons.folder_open),
+                title: Text('Chemin des dossiers projets'),
+                subtitle: Text(
+                  basePath,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: IconButton(
+                  icon: Icon(Icons.settings),
+                  tooltip: 'Configurer',
+                  onPressed: () {
+                    ProjectSettingsDialog.show(
+                      context,
+                      title: 'Paramètres des dossiers projets',
+                      onSaved: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Chemin des dossiers projets mis à jour'),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'Structure: [Chemin de base]/YYYY/trigrammeIV/Nom_du_projet',
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
+            ),
+          ),
         ],
       ),
     );
+  }
+
+  /// Obtient le chemin de base configuré pour les projets
+  static Future<String?> _getProjectBasePath() async {
+    final settings = ProjectSettingsService.instance;
+    settings.ensureInitialized();
+    return settings.baseProjectsPath;
   }
 }
