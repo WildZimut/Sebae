@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -125,6 +126,19 @@ class HiveService {
     }
   }
 
+  /// Ouvre une box avec un délai maximum : si un verrou système (processus
+  /// fantôme, OneDrive, antivirus) bloque l'ouverture, Hive attend sans fin et
+  /// l'appli ne s'affiche jamais. Ici on échoue en nommant la box fautive.
+  /// Aucune donnée n'est modifiée ni supprimée.
+  static Future<Box<T>> _open<T>(String name) {
+    return Hive.openBox<T>(name).timeout(
+      const Duration(seconds: 20),
+      onTimeout: () => throw TimeoutException(
+        'Ouverture de la box Hive "$name" bloquée (fichier verrouillé ?)',
+      ),
+    );
+  }
+
   static Future<void> init() async {
     if (_initialized) return;
 
@@ -184,33 +198,33 @@ class HiveService {
 
     // --- Ouverture des boxes ---
     await Future.wait([
-      Hive.openBox(BoxNames.migrationFlags),
-      Hive.openBox<Iv>(BoxNames.ivs),
-      Hive.openBox<ClientGroup>(BoxNames.clientGroups),
-      Hive.openBox<ClientType>(BoxNames.clientTypes),
+      _open<dynamic>(BoxNames.migrationFlags),
+      _open<Iv>(BoxNames.ivs),
+      _open<ClientGroup>(BoxNames.clientGroups),
+      _open<ClientType>(BoxNames.clientTypes),
       // Nouvelles boxes partagées
-      Hive.openBox<Client>(BoxNames.clients),
-      Hive.openBox<Contact>(BoxNames.contacts),
-      Hive.openBox<ProductRange>(BoxNames.productRanges),
+      _open<Client>(BoxNames.clients),
+      _open<Contact>(BoxNames.contacts),
+      _open<ProductRange>(BoxNames.productRanges),
       // Boxes SSDM existantes
-      Hive.openBox<SsdmYear>(BoxNames.ssdmYears),
-      Hive.openBox<SalesPlanEntry>(BoxNames.ssdmPlan),
-      Hive.openBox<SalesAction>(BoxNames.ssdmActions),
+      _open<SsdmYear>(BoxNames.ssdmYears),
+      _open<SalesPlanEntry>(BoxNames.ssdmPlan),
+      _open<SalesAction>(BoxNames.ssdmActions),
       // Nouvelle box SSDM
-      Hive.openBox<Visit>(BoxNames.ssdmVisits),
+      _open<Visit>(BoxNames.ssdmVisits),
       // Box Trames de Visite
-      Hive.openBox<VisitFrame>(BoxNames.ssdmVisitFrames),
+      _open<VisitFrame>(BoxNames.ssdmVisitFrames),
       // Boxes module WUECT
-      Hive.openBox<Projet>(BoxNames.wuectProjets),
-      Hive.openBox<Systeme>(BoxNames.wuectSystemes),
-      Hive.openBox<Pompe>(BoxNames.wuectPompes),
-      Hive.openBox(BoxNames.wuectSettings),
-      Hive.openBox(BoxNames.wuectEasyStudies),
-      Hive.openBox<TechnicalProduct>(BoxNames.technicalProducts),
-      Hive.openBox(BoxNames.one2OneMeetings),
+      _open<Projet>(BoxNames.wuectProjets),
+      _open<Systeme>(BoxNames.wuectSystemes),
+      _open<Pompe>(BoxNames.wuectPompes),
+      _open<dynamic>(BoxNames.wuectSettings),
+      _open<dynamic>(BoxNames.wuectEasyStudies),
+      _open<TechnicalProduct>(BoxNames.technicalProducts),
+      _open<dynamic>(BoxNames.one2OneMeetings),
       // Boxes module Projet
-      Hive.openBox(BoxNames.projectProjects),
-      Hive.openBox(BoxNames.projectSettings),
+      _open<dynamic>(BoxNames.projectProjects),
+      _open<dynamic>(BoxNames.projectSettings),
     ]);
 
     _initialized = true;

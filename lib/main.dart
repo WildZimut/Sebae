@@ -13,7 +13,41 @@ import 'package:intl/date_symbol_data_local.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await _startApp();
+  } catch (error, stack) {
+    // Affiche toujours une fenêtre avec la cause, au lieu d'un échec silencieux.
+    debugPrint('Sebae: échec au démarrage: $error\n$stack');
+    runApp(_StartupErrorApp(error: error, stack: stack));
+  }
+}
+
+class _StartupErrorApp extends StatelessWidget {
+  const _StartupErrorApp({required this.error, required this.stack});
+  final Object error;
+  final StackTrace stack;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      home: Scaffold(
+        body: Padding(
+          padding: const EdgeInsets.all(24),
+          child: SingleChildScrollView(
+            child: SelectableText(
+              'Sebae n\'a pas pu démarrer.\n\n$error\n\n$stack',
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _startApp() async {
+  debugPrint('Sebae: init Hive...');
   await HiveService.init();
+  debugPrint('Sebae: Hive OK');
   await HiveService.autoBackupOnLaunch();
 
   // Migration des données WUECT standalone (ancien dossier de données)
