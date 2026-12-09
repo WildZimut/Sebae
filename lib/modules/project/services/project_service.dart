@@ -500,12 +500,8 @@ class ProjectService extends ChangeNotifier {
 
     final site = project.siteSurvey;
     final solution = project.proposedSolution;
-    final newSite = site == null
-        ? null
-        : site.copyWith(images: await convert(site.images, 'site'));
-    final newSolution = solution == null
-        ? null
-        : solution.copyWith(images: await convert(solution.images, 'solution'));
+    final newSite = site?.copyWith(images: await convert(site.images, 'site'));
+    final newSolution = solution?.copyWith(images: await convert(solution.images, 'solution'));
     if (!changed) return project;
     return await updateProjectPartial(
       projectId: projectId,

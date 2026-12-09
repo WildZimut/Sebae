@@ -339,7 +339,7 @@ class GanttTask extends Equatable {
   List<String> get path {
     // Retourne la liste des IDs des ancêtres + l'ID de cette tâche
     // Pour simplifier, on retourne juste l'ID
-    return [if (id != null) id!];
+    return [?id];
   }
 
   @override

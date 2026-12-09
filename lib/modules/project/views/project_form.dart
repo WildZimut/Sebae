@@ -1334,7 +1334,7 @@ class _ProjectFormState extends State<ProjectForm> with SingleTickerProviderStat
                             width: 96,
                             height: 96,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const SizedBox(
+                            errorBuilder: (_, _, _) => const SizedBox(
                               width: 96,
                               height: 96,
                               child: Icon(Icons.broken_image),
