@@ -1,4 +1,5 @@
 import 'package:hive/hive.dart';
+import 'package:flutter/foundation.dart';
 import 'package:sebae/core/storage/box_names.dart';
 
 /// Service de gestion des paramètres spécifiques au module Projet
@@ -31,11 +32,15 @@ class ProjectSettingsService {
   }
 
   /// Synchrone : garantit que la box est référencée et que les paramètres sont chargés
+  /// La box doit être ouverte au démarrage via HiveService.init()
   void ensureInitialized() {
     if (!_loaded) {
-      _settingsBox = Hive.isBoxOpen(_settingsBoxName)
-        ? Hive.box(_settingsBoxName)
-        : Hive.box(_settingsBoxName);
+      // La box devrait déjà être ouverte par HiveService.init()
+      // Si ce n'est pas le cas, Hive.box() l'ouvrira de manière synchrone
+      if (!Hive.isBoxOpen(_settingsBoxName)) {
+        debugPrint('Warning: project_settings box not opened by HiveService.init()');
+      }
+      _settingsBox = Hive.box(_settingsBoxName);
       _loadSettingsSync();
       _loaded = true;
     }
