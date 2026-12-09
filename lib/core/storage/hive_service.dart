@@ -51,7 +51,10 @@ class HiveService {
 
   /// Nettoie les fichiers .lock Hive laissés par un arrêt abrupt ou un crash.
   /// Ce n'est pas une suppression des bases, seulement des verrouillages stales.
-  static Future<void> clearStaleHiveLocks(String hivePath) async {
+  /// 
+  /// [forceRemoveAll] : Si vrai, supprime TOUS les fichiers .lock même récents.
+  /// À utiliser quand on est sûr qu'aucune autre instance n'est en cours d'exécution.
+  static Future<void> clearStaleHiveLocks(String hivePath, {bool forceRemoveAll = false}) async {
     final hiveDir = Directory(hivePath);
     if (!await hiveDir.exists()) {
       return;
@@ -65,18 +68,60 @@ class HiveService {
       if (extension != '.lock') continue;
 
       try {
-        final stat = await entry.stat();
-        final ageMinutes = DateTime.now().difference(stat.modified).inMinutes;
-
-        // On ne supprime que des lock files anciens, ce qui évite de casser
-        // une instance active encore en train d'écrire.
-        if (ageMinutes >= 5) {
+        if (forceRemoveAll) {
+          // Mode agressif : supprimer tous les locks
           await entry.delete();
-          debugPrint('Removed stale Hive lock: ${entry.path}');
+          debugPrint('Removed Hive lock (forced): ${entry.path}');
+        } else {
+          // Mode prudent : ne supprimer que les locks anciens (> 5 min)
+          final stat = await entry.stat();
+          final ageMinutes = DateTime.now().difference(stat.modified).inMinutes;
+          if (ageMinutes >= 5) {
+            await entry.delete();
+            debugPrint('Removed stale Hive lock: ${entry.path}');
+          }
         }
       } catch (_) {
         // Ignorer les fichiers encore verrouillés par une instance active.
+        debugPrint('Could not remove lock file: ${entry.path} (may be in use)');
       }
+    }
+  }
+  
+  /// Méthode de récupération agressive pour débloquer Hive sans effacer les données.
+  /// 
+  /// Cette méthode doit être appelée quand l'application semble bloquée à cause de Hive.
+  /// Elle va :
+  /// 1. Fermer toutes les boxes ouvertes
+  /// 2. Supprimer TOUS les fichiers .lock (même récents)
+  /// 3. Réinitialiser l'état d'initialisation
+  /// 4. Permettre à l'application de redémarrer proprement
+  /// 
+  /// ⚠️ À utiliser uniquement si vous êtes sûr qu'aucune autre instance n'est en cours d'exécution.
+  static Future<void> forceUnlockHive() async {
+    try {
+      debugPrint('HiveService: Starting force unlock procedure...');
+      
+      // 1. Fermer toutes les boxes ouvertes
+      debugPrint('HiveService: Closing all open boxes...');
+      await _closeAllOpenBoxes();
+      
+      // 2. Obtenir le chemin Hive
+      final hivePath = await hiveDataPath;
+      debugPrint('HiveService: Hive path: $hivePath');
+      
+      // 3. Supprimer TOUS les fichiers .lock (même récents)
+      debugPrint('HiveService: Removing ALL lock files...');
+      await clearStaleHiveLocks(hivePath, forceRemoveAll: true);
+      
+      // 4. Réinitialiser l'état d'initialisation
+      debugPrint('HiveService: Resetting initialization state...');
+      _initialized = false;
+      
+      debugPrint('HiveService: Force unlock completed successfully!');
+    } catch (e) {
+      debugPrint('HiveService: Force unlock failed: $e');
+      rethrow;
     }
   }
 
@@ -91,11 +136,18 @@ class HiveService {
       await Hive.initFlutter(hivePath);
       await clearStaleHiveLocks(hivePath);
     } catch (error) {
+      debugPrint('HiveService: Initial init failed: $error');
       if (error is PathAccessException) {
+        // Problème d'accès, essayer de nettoyer et réessayer
         await clearStaleHiveLocks(hivePath);
         await Hive.initFlutter(hivePath);
       } else {
-        rethrow;
+        // Problème inconnu, essayer de forcer le déblocage
+        debugPrint('HiveService: Trying force unlock...');
+        await forceUnlockHive();
+        // Réessayer l'initialisation
+        await Hive.initFlutter(hivePath);
+        await clearStaleHiveLocks(hivePath, forceRemoveAll: true);
       }
     }
 

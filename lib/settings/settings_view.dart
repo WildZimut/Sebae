@@ -4,6 +4,7 @@ import 'package:window_manager/window_manager.dart';
 import '../core/storage/hive_service.dart';
 import '../modules/project/services/project_settings_service.dart';
 import '../modules/project/widgets/project_settings_dialog.dart';
+import 'dart:async';
 
 /// Paramètres de la plateforme Sebae.
 class SettingsView extends StatelessWidget {
@@ -76,6 +77,93 @@ class SettingsView extends StatelessWidget {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text('Restauration impossible: $error'),
+                      backgroundColor: Theme.of(context).colorScheme.error,
+                    ),
+                  );
+                }
+              },
+            ),
+          ),
+          const Divider(height: 32),
+          // Section de récupération Hive
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'Récupération Hive',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          const ListTile(
+            leading: Icon(Icons.info_outline),
+            title: Text('Débloquer les bases Hive'),
+            subtitle: Text(
+              'Si l\'application semble bloquée ou ne démarre pas, utilisez ce bouton pour débloquer Hive.',
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 16),
+            child: FilledButton.icon(
+              icon: const Icon(Icons.lock_open),
+              label: const Text('Débloquer Hive'),
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.orange,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                try {
+                  // Afficher un dialogue de confirmation
+                  final shouldUnlock = await showDialog<bool>(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: const Text('Débloquer Hive'),
+                      content: const Text(
+                        'Cette action va forcer le déblocage des bases Hive en supprimant les fichiers de verrouillage. '
+                        'Aucune donnée ne sera perdue.\n\n'
+                        'Êtes-vous sûr qu\'aucune autre instance de l\'application n\'est en cours d\'exécution ?',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.of(context).pop(false),
+                          child: const Text('Annuler'),
+                        ),
+                        ElevatedButton(
+                          onPressed: () => Navigator.of(context).pop(true),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.red,
+                            foregroundColor: Colors.white,
+                          ),
+                          child: const Text('Débloquer'),
+                        ),
+                      ],
+                    ),
+                  );
+                  
+                  if (shouldUnlock == true) {
+                    await HiveService.forceUnlockHive();
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Hive a été débloqué avec succès !'),
+                        backgroundColor: Colors.green,
+                      ),
+                    );
+                    // Attendre un peu puis recharger
+                    await Future.delayed(const Duration(seconds: 1));
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Redémarrez l\'application pour appliquer les changements'),
+                      ),
+                    );
+                  }
+                } catch (error) {
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Échec du déblocage: $error'),
                       backgroundColor: Theme.of(context).colorScheme.error,
                     ),
                   );
