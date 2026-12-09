@@ -156,6 +156,9 @@ class HiveService {
       Hive.openBox(BoxNames.wuectEasyStudies),
       Hive.openBox<TechnicalProduct>(BoxNames.technicalProducts),
       Hive.openBox(BoxNames.one2OneMeetings),
+      // Boxes module Projet
+      Hive.openBox(BoxNames.projectProjects),
+      Hive.openBox(BoxNames.projectSettings),
     ]);
 
     _initialized = true;
