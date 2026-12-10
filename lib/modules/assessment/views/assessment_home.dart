@@ -8,7 +8,6 @@ import '../models/user_assessment.dart';
 import '../services/assessment_template_service.dart';
 import '../services/scoring_service.dart';
 import '../services/user_assessment_service.dart';
-import '../services/word_export_service.dart';
 import 'file_actions.dart';
 import 'form_editor.dart';
 import 'form_fill.dart';
@@ -16,6 +15,7 @@ import 'report_tab.dart';
 import 'response_pdf.dart';
 import 'review_screen.dart';
 import 'summary_tab.dart';
+import 'word_form_export.dart';
 
 /// Accueil du module : formulaires, réponses et synthèse.
 class AssessmentHome extends StatelessWidget {
@@ -157,6 +157,8 @@ class _FormsTab extends StatelessWidget {
           await service.duplicate(t);
         case 'default':
           await service.setDefault(t.id);
+        case 'word':
+          await exportWordForm(context, t.structure);
         case 'export':
           await saveTextFile(
             context,
@@ -180,6 +182,7 @@ class _FormsTab extends StatelessWidget {
       PopupMenuItem(value: 'preview', child: Text('Aperçu')),
       PopupMenuItem(value: 'duplicate', child: Text('Dupliquer')),
       PopupMenuItem(value: 'default', child: Text('Définir par défaut')),
+      PopupMenuItem(value: 'word', child: Text('Exporter en Word (à remplir)')),
       PopupMenuItem(value: 'export', child: Text('Exporter (JSON)')),
       PopupMenuItem(value: 'delete', child: Text('Supprimer')),
     ],
@@ -278,11 +281,11 @@ class _ResponsesTab extends StatelessWidget {
                 icon: const Icon(Icons.picture_as_pdf),
                 onPressed: () => exportResponsePdf(context, structure, r),
               ),
-            if (structure != null && !r.isDraft)
+            if (structure != null)
               IconButton(
-                tooltip: 'Exporter en Word (modifiable)',
+                tooltip: 'Exporter en Word à compléter',
                 icon: const Icon(Icons.description),
-                onPressed: () => _exportResponseWord(context, structure, r),
+                onPressed: () => exportWordForm(context, structure, response: r),
               ),
             IconButton(
               tooltip: 'Modifier les réponses',
@@ -306,23 +309,5 @@ class _ResponsesTab extends StatelessWidget {
       ),
     );
   }
-
-  Future<void> _exportResponseWord(
-    BuildContext context,
-    dynamic structure,
-    UserAssessment r,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final assessmentName = r.ivName.isEmpty ? 'Evaluation' : r.ivName;
-      await AssessmentWordExportService.exportAndOpen(assessmentName);
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Export Word démarré...')),
-      );
-    } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text('Échec de l\'export Word: $e')),
-      );
-    }
-  }
 }
+
