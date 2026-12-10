@@ -245,7 +245,10 @@ class HiveService {
     _failedBoxes = [];
     for (final boxName in boxOpeners.keys) {
       try {
-        await boxOpeners[boxName]!();
+        // Un fichier verrouillé par un autre processus peut faire attendre
+        // Hive indéfiniment : au bout de 20 s la box passe en échec et
+        // l'appli propose la page de récupération au lieu de ne rien afficher.
+        await boxOpeners[boxName]!().timeout(const Duration(seconds: 20));
         debugPrint('✓ Opened box: $boxName');
       } catch (e, stackTrace) {
         debugPrint('❌ Failed to open box $boxName: $e');

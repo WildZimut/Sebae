@@ -199,8 +199,9 @@ class SettingsView extends StatelessWidget {
           FutureBuilder<String?>(
             future: _getProjectBasePath(),
             builder: (context, snapshot) {
-              final basePath = snapshot.data ?? 
-                'C:\\Users\\72904\\OneDrive - Grundfos\\1 - Service\\4 - PROJET - INSTALL';
+              final basePath = snapshot.data ??
+                  ProjectSettingsService.instance
+                      .getBaseProjectsPathWithDefault();
               return ListTile(
                 leading: Icon(Icons.folder_open),
                 title: Text('Chemin des dossiers projets'),

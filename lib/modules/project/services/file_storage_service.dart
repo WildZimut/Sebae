@@ -126,21 +126,27 @@ class FileStorageService {
       }
     }
     
-    // Sinon, essayer de construire le chemin avec la nouvelle structure
+    // Sinon, reconstruire le chemin depuis le chemin de base actuel. Le dossier
+    // d'un projet porte l'année de sa création (pas l'année en cours) : après
+    // un changement de chemin de base, les anciens projets restent retrouvables.
     final settingsService = ProjectSettingsService.instance;
     settingsService.ensureInitialized();
     final basePath = settingsService.getBaseProjectsPathWithDefault();
-    
-    final currentYear = DateTime.now().year.toString();
+
     final iv = project.identification.iv ?? '';
     final trigramme = iv.isNotEmpty ? iv.substring(0, iv.length >= 3 ? 3 : iv.length).toUpperCase() : 'UNK';
     final folderName = _sanitizeFolderName(project.affairName ?? 'Unnamed_Project');
-    final projectPath = path.join(basePath, currentYear, trigramme, folderName);
-    
-    if (await Directory(projectPath).exists()) {
-      return await _openDirectory(projectPath);
+    final years = <int>{
+      if (project.createdDate != null) project.createdDate!.year,
+      DateTime.now().year,
+    };
+    for (final year in years) {
+      final projectPath = path.join(basePath, '$year', trigramme, folderName);
+      if (await Directory(projectPath).exists()) {
+        return await _openDirectory(projectPath);
+      }
     }
-    
+
     // Fallback: essayer avec l'ancienne structure Documents/Sebae/Projects
     try {
       final docsDir = await getApplicationDocumentsDirectory();
