@@ -41,6 +41,16 @@ class HiveService {
   
   /// Dernière erreur d'initialisation
   static Exception? _lastInitError;
+  
+  // ============================================
+  // Setters publics pour la récupération
+  // ============================================
+  
+  /// Réinitialise l'état d'initialisation (pour la récupération)
+  static set initialized(bool value) => _initialized = value;
+  
+  /// Réinitialise la liste des boxes en échec (pour la récupération)
+  static set failedBoxes(List<String> value) => _failedBoxes = value;
 
   static void _registerAdapterIfNeeded<T>(TypeAdapter<T> adapter) {
     if (!Hive.isAdapterRegistered(adapter.typeId)) {
