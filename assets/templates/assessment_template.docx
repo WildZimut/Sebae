@@ -1,0 +1,37 @@
+Ce fichier doit être remplacé par un vrai template Word (.docx) créé dans Microsoft Word.
+
+INSTRUCTIONS POUR CRÉER LE TEMPLATE :
+1. Ouvrez Microsoft Word
+2. Activez l'onglet Développeur (Fichier → Options → Personnaliser le ruban → Cocher "Développeur")
+3. Créez un document avec des Content Controls (zones de texte, cases à cocher, etc.)
+4. Structure suggérée :
+   - En-tête : "ÉVALUATION - [NOM]"
+   - Section "Informations générales" : Nom, Date, etc.
+   - Section "Questions" : Questions avec zones de réponse
+   - Section "Scores" : Champs pour les scores
+   - Section "Commentaires" : Zone de texte multligne
+5. Enregistrez comme : assessment_template.docx
+6. Remplacez ce fichier par votre template
+
+EXEMPLE DE CONTENU :
+ÉVALUATION - [NOM DE L'ÉVALUATION]
+
+INFORMATIONS GÉNÉRALES
+Nom du répondant : [Zone de texte modifiable]
+Date : [Zone de texte modifiable]
+
+QUESTIONS
+Question 1 : [Texte de la question]
+Réponse : [Zone de texte modifiable]
+
+Question 2 : [Texte de la question]
+- [ ] Option A
+- [ ] Option B
+- [ ] Option C
+
+SCORES
+Score total : [Zone de texte] / [Zone de texte]
+Score moyen : [Zone de texte]
+
+COMMENTAIRES
+[Zone de texte multligne pour commentaires]

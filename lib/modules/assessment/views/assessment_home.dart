@@ -8,6 +8,7 @@ import '../models/user_assessment.dart';
 import '../services/assessment_template_service.dart';
 import '../services/scoring_service.dart';
 import '../services/user_assessment_service.dart';
+import '../services/word_export_service.dart';
 import 'file_actions.dart';
 import 'form_editor.dart';
 import 'form_fill.dart';
@@ -277,6 +278,12 @@ class _ResponsesTab extends StatelessWidget {
                 icon: const Icon(Icons.picture_as_pdf),
                 onPressed: () => exportResponsePdf(context, structure, r),
               ),
+            if (structure != null && !r.isDraft)
+              IconButton(
+                tooltip: 'Exporter en Word (modifiable)',
+                icon: const Icon(Icons.description),
+                onPressed: () => _exportResponseWord(context, structure, r),
+              ),
             IconButton(
               tooltip: 'Modifier les réponses',
               icon: const Icon(Icons.edit_note),
@@ -298,5 +305,24 @@ class _ResponsesTab extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _exportResponseWord(
+    BuildContext context,
+    dynamic structure,
+    UserAssessment r,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final assessmentName = r.ivName.isEmpty ? 'Evaluation' : r.ivName;
+      await AssessmentWordExportService.exportAndOpen(assessmentName);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Export Word démarré...')),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Échec de l\'export Word: $e')),
+      );
+    }
   }
 }

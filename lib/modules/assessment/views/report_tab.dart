@@ -6,6 +6,7 @@ import '../services/assessment_template_service.dart';
 import '../services/report_service.dart';
 import '../services/scoring_service.dart';
 import '../services/user_assessment_service.dart';
+import '../services/word_export_service.dart';
 import 'file_actions.dart';
 import 'report_pdf.dart';
 import 'report_style.dart';
@@ -37,6 +38,21 @@ class _ReportTabState extends State<ReportTab> {
       );
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Export impossible : $e')));
+    }
+  }
+
+  Future<void> _exportWord(Report report) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await AssessmentWordExportService.exportAndOpen('Rapport_${report.title}');
+      if (!mounted) return;
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Export Word démarré...')),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Échec de l\'export Word: $e')),
+      );
     }
   }
 
@@ -83,6 +99,13 @@ class _ReportTabState extends State<ReportTab> {
                     onPressed: responses.isEmpty
                         ? null
                         : () => _export(report),
+                  ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.description),
+                    label: const Text('Exporter en Word'),
+                    onPressed: responses.isEmpty
+                        ? null
+                        : () => _exportWord(report),
                   ),
                 ],
               ),
