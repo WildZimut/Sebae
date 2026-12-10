@@ -424,4 +424,95 @@ class HiveService {
   
   /// Dernière erreur d'initialisation (pour diagnostic)
   static Exception? get lastInitError => _lastInitError;
+  
+  /// Vérifie si une box spécifique a échoué à s'ouvrir
+  static bool didBoxFail(String boxName) => _failedBoxes.contains(boxName);
+  
+  /// Nettoie une box en supprimant les fichiers .lock et en forçant la réouverture
+  /// Cette méthode peut aider si une box a des problèmes de verrouillage
+  static Future<bool> repairBox(String boxName) async {
+    try {
+      // Fermer la box si elle est ouverte
+      if (Hive.isBoxOpen(boxName)) {
+        await Hive.box(boxName).close();
+      }
+      
+      // Obtenir le chemin du fichier de la box
+      final hivePath = await hiveDataPath;
+      final lockPath = path.join(hivePath, '$boxName.lock');
+      
+      // Supprimer le fichier .lock
+      final lockFile = File(lockPath);
+      if (await lockFile.exists()) {
+        await lockFile.delete();
+        debugPrint('✓ Removed lock file: $lockPath');
+      }
+      
+      // Essayer de réouvrir la box
+      await Hive.openBox(boxName);
+      debugPrint('✓ Successfully repaired box: $boxName');
+      
+      // Retirer de la liste des boxes en échec si elle y était
+      _failedBoxes.remove(boxName);
+      
+      return true;
+    } catch (e) {
+      debugPrint('❌ Failed to repair box $boxName: $e');
+      return false;
+    }
+  }
+  
+  /// Supprime complètement une box problématique (avec sauvegarde)
+  /// ⚠️ Cette méthode supprime la box mais crée une sauvegarde d'abord
+  static Future<bool> removeCorruptedBox(String boxName) async {
+    try {
+      final hivePath = await hiveDataPath;
+      final backupPath = await _backupBox(boxName, hivePath);
+      
+      if (backupPath != null) {
+        // Fermer la box si elle est ouverte
+        if (Hive.isBoxOpen(boxName)) {
+          await Hive.box(boxName).close();
+        }
+        
+        // Supprimer la box
+        await Hive.deleteBoxFromDisk(boxName);
+        debugPrint('✓ Removed corrupted box: $boxName (backup at: $backupPath)');
+        
+        // Retirer de la liste des boxes en échec
+        _failedBoxes.remove(boxName);
+        
+        return true;
+      }
+      return false;
+    } catch (e) {
+      debugPrint('❌ Failed to remove box $boxName: $e');
+      return false;
+    }
+  }
+  
+  /// Crée une sauvegarde d'une box avant suppression
+  static Future<String?> _backupBox(String boxName, String hivePath) async {
+    try {
+      final backupDir = Directory(await hiveDataPath);
+      final backupRoot = Directory('${backupDir.path}_corrupted_backup');
+      
+      if (!await backupRoot.exists()) {
+        await backupRoot.create(recursive: true);
+      }
+      
+      final boxFile = File(path.join(hivePath, '$boxName.hive'));
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      final backupFile = File(path.join(backupRoot.path, '${boxName}_$timestamp.hive'));
+      
+      if (await boxFile.exists()) {
+        await boxFile.copy(backupFile.path);
+        return backupFile.path;
+      }
+      return null;
+    } catch (e) {
+      debugPrint('❌ Failed to backup box $boxName: $e');
+      return null;
+    }
+  }
 }
