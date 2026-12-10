@@ -57,3 +57,14 @@ Future<String?> pickJsonFile() async {
   final path = result.first.path;
   return path == null ? null : File(path).readAsString();
 }
+
+/// Lit un document Word (.docx) choisi par l'utilisateur, ou `null` si annulé.
+Future<Uint8List?> pickDocxBytes() async {
+  final result = await FilePicker.pickFiles(
+    type: FileType.custom,
+    allowedExtensions: const ['docx'],
+  );
+  if (result.isEmpty) return null;
+  final path = result.first.path;
+  return path == null ? null : File(path).readAsBytes();
+}

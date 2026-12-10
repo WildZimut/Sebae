@@ -30,6 +30,8 @@ dependencies:
   pdf: ^3.11.0
   printing: ^5.10.0
   archive: ^4.0.7
+  # Lecture des formulaires Word complétés (module Assessment)
+  xml: ^7.1.0
   open_filex: ^4.4.0
 
 dev_dependencies:

@@ -158,7 +158,7 @@ class _FormsTab extends StatelessWidget {
         case 'default':
           await service.setDefault(t.id);
         case 'word':
-          await exportWordForm(context, t.structure);
+          await exportWordForm(context, t.structure, templateId: t.id);
         case 'export':
           await saveTextFile(
             context,
@@ -213,9 +213,6 @@ class _ResponsesTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final service = context.watch<UserAssessmentService>();
     final responses = service.all;
-    if (responses.isEmpty) {
-      return const Center(child: Text('Aucune réponse pour le moment.'));
-    }
     final empty = [
       for (final r in responses)
         if (r.isDraft && r.answers.isEmpty) r,
@@ -224,6 +221,24 @@ class _ResponsesTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            icon: const Icon(Icons.upload_file),
+            label: const Text('Importer un Word complété'),
+            onPressed: () async {
+              final imported = await importWordForm(context);
+              if (imported != null && context.mounted) {
+                _open(context, FormFillScreen(existing: imported));
+              }
+            },
+          ),
+        ),
+        if (responses.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: Text('Aucune réponse pour le moment.')),
+          ),
         if (empty.isNotEmpty)
           Align(
             alignment: Alignment.centerLeft,

@@ -27,10 +27,14 @@ import 'scoring_service.dart';
 /// une réponse strictement exclusive, cocher l'option « liste déroulante »
 /// de la question dans l'éditeur.
 class WordFormBuilder {
-  WordFormBuilder(this.structure, {this.response});
+  WordFormBuilder(this.structure, {this.response, this.templateId = ''});
 
   final AssessmentStructure structure;
   final UserAssessment? response;
+
+  /// Modèle d'origine, mémorisé dans le fichier pour l'import (une réponse
+  /// porte déjà le sien).
+  final String templateId;
 
   int _nextId = 1000;
   final Map<String, int> _numbers = {};
@@ -294,7 +298,7 @@ class WordFormBuilder {
   }
 
   String _selectAnswer(Question q) {
-    final options = _clean(q.options);
+    final options = cleanList(q.options);
     final chosen = Scoring.chosen(_answer(q));
     final others = [
       for (final c in chosen)
@@ -334,7 +338,7 @@ class WordFormBuilder {
   }
 
   String _multiAnswer(Question q) {
-    final options = _clean(q.options);
+    final options = cleanList(q.options);
     final chosen = Scoring.chosen(_answer(q));
     final others = [
       for (final c in chosen)
@@ -410,7 +414,7 @@ class WordFormBuilder {
   }
 
   String _rankingAnswer(Question q) {
-    final options = _clean(q.options);
+    final options = cleanList(q.options);
     final a = _answer(q);
     final ranks = a is RankingAnswer ? a.value : const <String, int>{};
     final items = [for (var i = 1; i <= options.length; i++) '$i'];
@@ -440,8 +444,8 @@ class WordFormBuilder {
   }
 
   String _likertAnswer(Question q) {
-    final statements = _clean(q.statements);
-    final options = _clean(q.options);
+    final statements = cleanList(q.statements);
+    final options = cleanList(q.options);
     if (statements.isEmpty || options.isEmpty) return '';
     final a = _answer(q);
     final chosen = a is LikertAnswer ? a.value : const <String, String>{};
@@ -552,7 +556,7 @@ class WordFormBuilder {
               _r(' Oui'),
         );
       case QuestionType.select:
-        final options = _clean(column.options);
+        final options = cleanList(column.options);
         return _p(
           _dropdownControl(
             tag: tag,
@@ -563,7 +567,7 @@ class WordFormBuilder {
         );
       case QuestionType.multiselect:
       case QuestionType.checkbox:
-        final options = _clean(column.options);
+        final options = cleanList(column.options);
         final chosen = value is List ? [for (final e in value) '$e'] : const [];
         return [
           for (var o = 0; o < options.length; o++)
@@ -767,7 +771,9 @@ class WordFormBuilder {
 
   static String _cut(String s) => s.length <= 60 ? s : '${s.substring(0, 57)}...';
 
-  static List<String> _clean(List<String>? values) => {
+  /// Liste sans vides ni doublons, identique à celle de l'écran de saisie ;
+  /// l'import s'en sert pour retrouver les options par leur numéro.
+  static List<String> cleanList(List<String>? values) => {
     for (final v in values ?? const <String>[])
       if (v.trim().isNotEmpty) v,
   }.toList();
@@ -880,7 +886,7 @@ class WordFormBuilder {
       'w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>'
       '<w:docVars>'
       '<w:docVar w:name="sebae_format" w:val="1"/>'
-      '<w:docVar w:name="sebae_template" w:val="${_esc(response?.templateId ?? '')}"/>'
+      '<w:docVar w:name="sebae_template" w:val="${_esc(response?.templateId ?? templateId)}"/>'
       '<w:docVar w:name="sebae_assessment" w:val="${_esc(response?.assessmentId ?? '')}"/>'
       '</w:docVars></w:settings>';
 
