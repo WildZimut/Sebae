@@ -26,6 +26,7 @@ import '../../modules/wuect/models/pompe.dart';
 import '../../modules/wuect/models/projet.dart';
 import '../../modules/wuect/models/systeme.dart';
 import '../../modules/project/services/project_adapters.dart';
+import '../../modules/project/models/project.dart';
 import 'box_names.dart';
 
 /// Initialisation de Hive et ouverture de toutes les boxes.
@@ -204,34 +205,47 @@ class HiveService {
 
     // --- Ouverture des boxes ---
     // Ouvrir les boxes une par une pour identifier les erreurs
-    final boxList = [
-      BoxNames.migrationFlags,
-      BoxNames.ivs,
-      BoxNames.clientGroups,
-      BoxNames.clientTypes,
-      BoxNames.clients,
-      BoxNames.contacts,
-      BoxNames.productRanges,
-      BoxNames.ssdmYears,
-      BoxNames.ssdmPlan,
-      BoxNames.ssdmActions,
-      BoxNames.ssdmVisits,
-      BoxNames.ssdmVisitFrames,
-      BoxNames.wuectProjets,
-      BoxNames.wuectSystemes,
-      BoxNames.wuectPompes,
-      BoxNames.wuectSettings,
-      BoxNames.wuectEasyStudies,
-      BoxNames.technicalProducts,
-      BoxNames.one2OneMeetings,
-      BoxNames.projectProjects,
-      BoxNames.projectSettings,
-    ];
-    
+    // IMPORTANT : chaque box doit être ouverte avec son type exact. Hive lève
+    // « already open and of type Box<dynamic> » si un service appelle ensuite
+    // Hive.box<Project>(...) sur une box ouverte sans type.
+    final boxOpeners = <String, Future<void> Function()>{
+      BoxNames.migrationFlags: () => Hive.openBox(BoxNames.migrationFlags),
+      BoxNames.ivs: () => Hive.openBox<Iv>(BoxNames.ivs),
+      BoxNames.clientGroups: () =>
+          Hive.openBox<ClientGroup>(BoxNames.clientGroups),
+      BoxNames.clientTypes: () =>
+          Hive.openBox<ClientType>(BoxNames.clientTypes),
+      BoxNames.clients: () => Hive.openBox<Client>(BoxNames.clients),
+      BoxNames.contacts: () => Hive.openBox<Contact>(BoxNames.contacts),
+      BoxNames.productRanges: () =>
+          Hive.openBox<ProductRange>(BoxNames.productRanges),
+      BoxNames.ssdmYears: () => Hive.openBox<SsdmYear>(BoxNames.ssdmYears),
+      BoxNames.ssdmPlan: () =>
+          Hive.openBox<SalesPlanEntry>(BoxNames.ssdmPlan),
+      BoxNames.ssdmActions: () =>
+          Hive.openBox<SalesAction>(BoxNames.ssdmActions),
+      BoxNames.ssdmVisits: () => Hive.openBox<Visit>(BoxNames.ssdmVisits),
+      BoxNames.ssdmVisitFrames: () =>
+          Hive.openBox<VisitFrame>(BoxNames.ssdmVisitFrames),
+      BoxNames.wuectProjets: () => Hive.openBox<Projet>(BoxNames.wuectProjets),
+      BoxNames.wuectSystemes: () =>
+          Hive.openBox<Systeme>(BoxNames.wuectSystemes),
+      BoxNames.wuectPompes: () => Hive.openBox<Pompe>(BoxNames.wuectPompes),
+      BoxNames.wuectSettings: () => Hive.openBox(BoxNames.wuectSettings),
+      BoxNames.wuectEasyStudies: () =>
+          Hive.openBox(BoxNames.wuectEasyStudies),
+      BoxNames.technicalProducts: () =>
+          Hive.openBox<TechnicalProduct>(BoxNames.technicalProducts),
+      BoxNames.one2OneMeetings: () => Hive.openBox(BoxNames.one2OneMeetings),
+      BoxNames.projectProjects: () =>
+          Hive.openBox<Project>(BoxNames.projectProjects),
+      BoxNames.projectSettings: () => Hive.openBox(BoxNames.projectSettings),
+    };
+
     _failedBoxes = [];
-    for (final boxName in boxList) {
+    for (final boxName in boxOpeners.keys) {
       try {
-        await Hive.openBox(boxName);
+        await boxOpeners[boxName]!();
         debugPrint('✓ Opened box: $boxName');
       } catch (e, stackTrace) {
         debugPrint('❌ Failed to open box $boxName: $e');
