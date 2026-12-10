@@ -25,6 +25,7 @@ import '../../modules/wuect/models/aide.dart';
 import '../../modules/wuect/models/pompe.dart';
 import '../../modules/wuect/models/projet.dart';
 import '../../modules/wuect/models/systeme.dart';
+import '../../modules/project/services/project_adapters.dart';
 import 'box_names.dart';
 
 /// Initialisation de Hive et ouverture de toutes les boxes.
@@ -34,6 +35,12 @@ import 'box_names.dart';
 ///
 class HiveService {
   static var _initialized = false;
+  
+  /// Liste des boxes qui n'ont pas pu être ouvertes
+  static List<String> _failedBoxes = [];
+  
+  /// Dernière erreur d'initialisation
+  static Exception? _lastInitError;
 
   static void _registerAdapterIfNeeded<T>(TypeAdapter<T> adapter) {
     if (!Hive.isAdapterRegistered(adapter.typeId)) {
@@ -181,37 +188,53 @@ class HiveService {
     _registerAdapterIfNeeded(ProductFamilyAdapter());
     _registerAdapterIfNeeded(ValidationStatusAdapter());
     _registerAdapterIfNeeded(ConfidenceLevelAdapter());
+    
+    // --- Adapters : module Projet ---
+    registerProjectAdapters();
 
     // --- Ouverture des boxes ---
-    await Future.wait([
-      Hive.openBox(BoxNames.migrationFlags),
-      Hive.openBox<Iv>(BoxNames.ivs),
-      Hive.openBox<ClientGroup>(BoxNames.clientGroups),
-      Hive.openBox<ClientType>(BoxNames.clientTypes),
-      // Nouvelles boxes partagées
-      Hive.openBox<Client>(BoxNames.clients),
-      Hive.openBox<Contact>(BoxNames.contacts),
-      Hive.openBox<ProductRange>(BoxNames.productRanges),
-      // Boxes SSDM existantes
-      Hive.openBox<SsdmYear>(BoxNames.ssdmYears),
-      Hive.openBox<SalesPlanEntry>(BoxNames.ssdmPlan),
-      Hive.openBox<SalesAction>(BoxNames.ssdmActions),
-      // Nouvelle box SSDM
-      Hive.openBox<Visit>(BoxNames.ssdmVisits),
-      // Box Trames de Visite
-      Hive.openBox<VisitFrame>(BoxNames.ssdmVisitFrames),
-      // Boxes module WUECT
-      Hive.openBox<Projet>(BoxNames.wuectProjets),
-      Hive.openBox<Systeme>(BoxNames.wuectSystemes),
-      Hive.openBox<Pompe>(BoxNames.wuectPompes),
-      Hive.openBox(BoxNames.wuectSettings),
-      Hive.openBox(BoxNames.wuectEasyStudies),
-      Hive.openBox<TechnicalProduct>(BoxNames.technicalProducts),
-      Hive.openBox(BoxNames.one2OneMeetings),
-      // Boxes module Projet
-      Hive.openBox(BoxNames.projectProjects),
-      Hive.openBox(BoxNames.projectSettings),
-    ]);
+    // Ouvrir les boxes une par une pour identifier les erreurs
+    final boxList = [
+      BoxNames.migrationFlags,
+      BoxNames.ivs,
+      BoxNames.clientGroups,
+      BoxNames.clientTypes,
+      BoxNames.clients,
+      BoxNames.contacts,
+      BoxNames.productRanges,
+      BoxNames.ssdmYears,
+      BoxNames.ssdmPlan,
+      BoxNames.ssdmActions,
+      BoxNames.ssdmVisits,
+      BoxNames.ssdmVisitFrames,
+      BoxNames.wuectProjets,
+      BoxNames.wuectSystemes,
+      BoxNames.wuectPompes,
+      BoxNames.wuectSettings,
+      BoxNames.wuectEasyStudies,
+      BoxNames.technicalProducts,
+      BoxNames.one2OneMeetings,
+      BoxNames.projectProjects,
+      BoxNames.projectSettings,
+    ];
+    
+    _failedBoxes = [];
+    for (final boxName in boxList) {
+      try {
+        await Hive.openBox(boxName);
+        debugPrint('✓ Opened box: $boxName');
+      } catch (e, stackTrace) {
+        debugPrint('❌ Failed to open box $boxName: $e');
+        debugPrint('Stack: $stackTrace');
+        _failedBoxes.add(boxName);
+        // NE PAS bloquer le démarrage pour une box
+        // On continue pour essayer d'ouvrir les autres
+      }
+    }
+    
+    if (_failedBoxes.isNotEmpty) {
+      debugPrint('⚠️ Failed to open ${_failedBoxes.length} boxes: $_failedBoxes');
+    }
 
     _initialized = true;
   }
@@ -395,4 +418,10 @@ class HiveService {
   static String get defaultBackupPath {
     return r'C:\Users\72904\Dev\Backup\Sebae\hive';
   }
+  
+  /// Liste des boxes qui n'ont pas pu être ouvertes (pour diagnostic)
+  static List<String> get failedBoxes => List.unmodifiable(_failedBoxes);
+  
+  /// Dernière erreur d'initialisation (pour diagnostic)
+  static Exception? get lastInitError => _lastInitError;
 }
